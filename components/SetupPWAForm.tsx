@@ -20,6 +20,9 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { getEnvironment, getAllValidDomains } from "../lib/config/api"
 import { useTheme, THEMES } from "../lib/hooks/useTheme"
 
+import { BlinkMark, PrimaryButton } from "./ui/AppStyle"
+import { BrushIcon } from "./ui/icons"
+
 // Extend Window for MSStream (IE detection)
 declare global {
   interface Window {
@@ -292,6 +295,155 @@ export default function SetupPWAForm() {
   }
 
   const canSubmit = username.length >= 3 && validationStatus === "valid" && !validating
+
+  const isBlinkClassic =
+    theme === THEMES.BLINK_CLASSIC_DARK || theme === THEMES.BLINK_CLASSIC_LIGHT
+
+  if (isBlinkClassic) {
+    // App-style setup (Blink themes). Same form, validation, recents and
+    // PWA install handling as below.
+    const inputBorder =
+      validationStatus === "valid"
+        ? "border-bk-success"
+        : validationStatus === "invalid"
+          ? "border-bk-error"
+          : "border-transparent focus-within:border-bk-accent"
+    return (
+      <div
+        className="min-h-screen flex flex-col bg-bk-bg"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <div className="px-5 pt-[14px]">
+          <button
+            onClick={toggleTheme}
+            className="p-1 -ml-1 text-bk-accent rounded-full active:bg-bk-pressed focus:outline-none"
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label="Blink - Click to toggle theme"
+          >
+            <BrushIcon size={24} />
+          </button>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 flex flex-col w-full max-w-md mx-auto px-5"
+        >
+          <div className="flex-1 flex flex-col justify-center py-8">
+            <div className="flex flex-col items-center text-center">
+              <BlinkMark size={60} />
+              <h1 className="mt-5 text-bk-h1 font-bold text-bk-text">Blink Terminal</h1>
+              <p className="mt-3 text-bk-p2 text-bk-muted max-w-sm">
+                Enter your Blink username to start accepting Bitcoin payments
+              </p>
+            </div>
+
+            <div className="mt-8">
+              <label
+                htmlFor="setup-username"
+                className="block text-bk-p3 text-bk-text mb-2"
+              >
+                Blink username
+              </label>
+              <div
+                className={`h-[50px] bg-bk-surface rounded-lg border flex items-center px-[14px] gap-2 ${inputBorder}`}
+              >
+                <input
+                  id="setup-username"
+                  ref={inputRef}
+                  type="text"
+                  value={username}
+                  onChange={handleInputChange}
+                  placeholder="username"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  className="flex-1 min-w-0 h-full bg-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:outline-none"
+                />
+                {validating && (
+                  <span className="w-4 h-4 rounded-full border-2 border-bk-accent border-t-transparent animate-spin" />
+                )}
+                <span className="text-bk-p2 text-bk-muted pointer-events-none">
+                  @blink.sv
+                </span>
+              </div>
+              {error && <p className="mt-2 text-bk-p3 text-bk-error">{error}</p>}
+            </div>
+
+            {recentUsernames.length > 0 && (
+              <div className="mt-6">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-bk-p3 text-bk-muted">Recent</span>
+                  <button
+                    type="button"
+                    onClick={handleClearRecent}
+                    className="text-bk-p3 font-bold text-bk-accent"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {recentUsernames.map((recentUsername) => (
+                    <button
+                      key={recentUsername}
+                      type="button"
+                      onClick={() => handleChipClick(recentUsername)}
+                      className={`px-3 py-[6px] rounded-full text-bk-p3 font-bold ${
+                        username === recentUsername
+                          ? "bg-bk-accent text-black"
+                          : "bg-bk-surface text-bk-text"
+                      }`}
+                    >
+                      {recentUsername}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isStandalone && deferredPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallPWA}
+                className="mt-6 w-full h-[50px] rounded-full bg-bk-surface text-bk-text text-bk-p2 font-bold"
+              >
+                Install App
+              </button>
+            )}
+            {!isStandalone && isIOS && !deferredPrompt && (
+              <p className="mt-6 p-[14px] rounded-xl bg-bk-surface text-bk-p4 text-bk-text-2 text-center">
+                <span className="font-bold">Install this app:</span> Tap{" "}
+                <svg
+                  className="inline w-4 h-4 text-bk-accent"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z" />
+                </svg>{" "}
+                then <span className="font-bold">&quot;Add to Home Screen&quot;</span>
+              </p>
+            )}
+          </div>
+
+          <div className="pb-6 flex flex-col gap-1">
+            <PrimaryButton type="submit" disabled={!canSubmit}>
+              Start accepting payments
+            </PrimaryButton>
+            <Link
+              href="/signin"
+              className="w-full h-[50px] rounded-full text-bk-accent text-bk-button font-bold flex items-center justify-center active:bg-bk-pressed"
+            >
+              Sign in for full features
+            </Link>
+            <p className="text-center text-bk-p4 text-bk-muted pt-2">Powered by Blink</p>
+          </div>
+        </form>
+      </div>
+    )
+  }
 
   return (
     <div

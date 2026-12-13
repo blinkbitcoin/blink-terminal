@@ -10,7 +10,7 @@
 import Link from "next/link"
 import React from "react"
 
-import { ArrowLeftIcon, CaretRightIcon, CheckCircleIcon } from "./icons"
+import { ArrowLeftIcon, BitcoinIcon, CaretRightIcon, CheckCircleIcon } from "./icons"
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ")
@@ -372,5 +372,24 @@ export function Screen({
         </div>
       )}
     </div>
+  )
+}
+
+/** The Blink mark used on Setup and Sign in: accent ring with the bitcoin glyph. */
+export function BlinkMark({ size = 60 }: { size?: number }) {
+  return (
+    <span
+      className="inline-flex items-center justify-center rounded-full text-bk-text"
+      style={{
+        width: size,
+        height: size,
+        background:
+          "linear-gradient(var(--bk-bg), var(--bk-bg)) padding-box, linear-gradient(135deg, #FFAD0D, #FC5805) border-box",
+        border: "3px solid transparent",
+      }}
+      aria-hidden="true"
+    >
+      <BitcoinIcon size={Math.round(size * 0.5)} />
+    </span>
   )
 }
