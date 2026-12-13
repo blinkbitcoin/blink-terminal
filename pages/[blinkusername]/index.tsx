@@ -58,8 +58,9 @@ export const getServerSideProps: GetServerSideProps<PublicPOSPageProps> = async 
   return {
     props: {
       username: blinkusername.toLowerCase(),
-      // Query params are sanitized SSR-side; invalid values come back undefined
-      // so the client keeps its defaults (USD display, empty amount, no memo).
+      // Query params are sanitized SSR-side; absent or invalid values are
+      // omitted so the client keeps its defaults (USD display, empty amount,
+      // no memo) and the props stay JSON-serializable.
       urlParams: parsePosUrlParams(context.query),
       // walletCurrency will be determined client-side after validation
     },

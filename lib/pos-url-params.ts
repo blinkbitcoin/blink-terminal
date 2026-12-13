@@ -23,6 +23,11 @@
 
 import { isBitcoinCurrency } from "./currency-utils"
 
+/**
+ * Each key is present only when the param was given and valid; absent keys are
+ * omitted rather than `undefined`, so the object survives Next's prop
+ * serialization.
+ */
 export interface PosUrlParams {
   /** Normalized display currency id (terminal-internal, e.g. "BTC" for sats). */
   display?: string
@@ -95,8 +100,10 @@ export const normalizePosMemoParam = (raw: RawQueryValue): string | undefined =>
 
 /**
  * Parse the public POS query params from Next's `context.query`. Absent or
- * invalid params come back undefined so the UI keeps its defaults (USD,
- * empty amount, no memo).
+ * invalid params are omitted (not set to undefined) so the UI keeps its
+ * defaults (USD, empty amount, no memo), and the result stays JSON-serializable:
+ * `getServerSideProps` returns it as a prop, and Next refuses to serialize
+ * `undefined` values.
  */
 export const parsePosUrlParams = (query: {
   display?: RawQueryValue
@@ -104,9 +111,11 @@ export const parsePosUrlParams = (query: {
   memo?: RawQueryValue
 }): PosUrlParams => {
   const display = normalizePosDisplayParam(query.display)
+  const amount = normalizePosAmountParam(query.amount, display)
+  const memo = normalizePosMemoParam(query.memo)
   return {
-    display,
-    amount: normalizePosAmountParam(query.amount, display),
-    memo: normalizePosMemoParam(query.memo),
+    ...(display !== undefined && { display }),
+    ...(amount !== undefined && { amount }),
+    ...(memo !== undefined && { memo }),
   }
 }

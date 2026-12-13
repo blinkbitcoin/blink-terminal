@@ -121,32 +121,42 @@ describe("parsePosUrlParams", () => {
   })
 
   it("maps display=SAT to BTC and interprets amount as sats", () => {
-    expect(parsePosUrlParams({ amount: "21000.7", display: "SAT" })).toEqual({
+    expect(parsePosUrlParams({ amount: "21000.7", display: "SAT" })).toStrictEqual({
       display: "BTC",
       amount: "21001",
-      memo: undefined,
     })
   })
 
-  it("returns all-undefined for an empty query", () => {
-    expect(parsePosUrlParams({})).toEqual({
-      display: undefined,
-      amount: undefined,
-      memo: undefined,
-    })
+  it("returns an empty object for an empty query", () => {
+    expect(parsePosUrlParams({})).toStrictEqual({})
+  })
+
+  it("never returns undefined values, so Next can serialize it as a prop", () => {
+    // getServerSideProps returns this as `urlParams`; Next throws
+    // "`undefined` cannot be serialized as JSON" on any undefined value,
+    // which made /<username> with no query string a 500.
+    for (const query of [
+      {},
+      { display: "???" },
+      { amount: "0", memo: "   " },
+      { amount: "5.25", display: "???" },
+      { display: "EUR" },
+    ]) {
+      const params = parsePosUrlParams(query)
+      expect(Object.values(params)).not.toContain(undefined)
+      expect(JSON.parse(JSON.stringify(params))).toStrictEqual(params)
+    }
   })
 
   it("keeps a valid amount when display is invalid (fiat default)", () => {
-    expect(parsePosUrlParams({ amount: "5.25", display: "???" })).toEqual({
-      display: undefined,
+    expect(parsePosUrlParams({ amount: "5.25", display: "???" })).toStrictEqual({
       amount: "5.25",
-      memo: undefined,
     })
   })
 
   it("ignores unrelated params", () => {
     expect(
       parsePosUrlParams({ display: "EUR", lightning: "LNURL1..." } as never),
-    ).toEqual({ display: "EUR", amount: undefined, memo: undefined })
+    ).toStrictEqual({ display: "EUR" })
   })
 })
