@@ -377,14 +377,17 @@ export function Screen({
 
 /** The Blink mark used on Setup and Sign in: accent ring with the bitcoin glyph. */
 /**
- * The Blink mark from the Brand Book (Figma "Blink", 🎨 Brand, frame "icon"),
- * shipped unchanged as /logos/blink-icon-brand.svg. The file is a white tile;
- * the clip trims it to the outer edge of the gradient ring so the white disc
- * sits on the screen background, as the brand file shows it on black.
+ * The Blink mark from the Brand Book (Figma "Blink", 🎨 Brand page), shipped
+ * unchanged. Page 07 of the book sets the variant per background:
+ * - Blink Dark: frame "icon-gradient", gradient ring and white ₿ on a black
+ *   tile (/logos/blink-icon-brand-dark.svg).
+ * - Blink Light: frame "icon", gradient ring and black ₿ on a white tile
+ *   (/logos/blink-icon-brand.svg).
+ * Each tile matches its theme's background, so the files are used as they are.
  */
 export function BlinkMark({ size = 60 }: { size?: number }) {
-  // The ring spans 82.7% of the 500px tile, so scale the tile up to make the
-  // visible disc `size` pixels wide.
+  // The ring spans 82.7% of the tile, so scale the tile so the ring is
+  // `size` pixels wide; the tile's edge blends into the background.
   const tile = Math.round(size / 0.827)
   return (
     <span
@@ -398,8 +401,15 @@ export function BlinkMark({ size = 60 }: { size?: number }) {
         alt=""
         width={tile}
         height={tile}
-        className="max-w-none"
-        style={{ clipPath: "circle(41.35% at 49.95% 49.94%)" }}
+        className="max-w-none dark:hidden"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/logos/blink-icon-brand-dark.svg"
+        alt=""
+        width={tile}
+        height={tile}
+        className="max-w-none hidden dark:block"
       />
     </span>
   )
