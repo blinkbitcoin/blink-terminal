@@ -10,7 +10,7 @@
 import Link from "next/link"
 import React from "react"
 
-import { ArrowLeftIcon, BitcoinIcon, CaretRightIcon, CheckCircleIcon } from "./icons"
+import { ArrowLeftIcon, CaretRightIcon, CheckCircleIcon } from "./icons"
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ")
@@ -376,20 +376,31 @@ export function Screen({
 }
 
 /** The Blink mark used on Setup and Sign in: accent ring with the bitcoin glyph. */
+/**
+ * The Blink mark from the Brand Book (Figma "Blink", 🎨 Brand, frame "icon"),
+ * shipped unchanged as /logos/blink-icon-brand.svg. The file is a white tile;
+ * the clip trims it to the outer edge of the gradient ring so the white disc
+ * sits on the screen background, as the brand file shows it on black.
+ */
 export function BlinkMark({ size = 60 }: { size?: number }) {
+  // The ring spans 82.7% of the 500px tile, so scale the tile up to make the
+  // visible disc `size` pixels wide.
+  const tile = Math.round(size / 0.827)
   return (
     <span
-      className="inline-flex items-center justify-center rounded-full text-bk-text"
-      style={{
-        width: size,
-        height: size,
-        background:
-          "linear-gradient(var(--bk-bg), var(--bk-bg)) padding-box, linear-gradient(135deg, #FFAD0D, #FC5805) border-box",
-        border: "3px solid transparent",
-      }}
+      className="inline-flex items-center justify-center"
+      style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <BitcoinIcon size={Math.round(size * 0.5)} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/logos/blink-icon-brand.svg"
+        alt=""
+        width={tile}
+        height={tile}
+        className="max-w-none"
+        style={{ clipPath: "circle(41.35% at 49.95% 49.94%)" }}
+      />
     </span>
   )
 }

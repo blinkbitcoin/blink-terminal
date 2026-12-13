@@ -28,8 +28,8 @@ import PublicPOSSideMenu from "./PublicPOS/PublicPOSSideMenu"
 import PublicPOSSoundOverlay from "./PublicPOS/PublicPOSSoundOverlay"
 import PublicPOSThemeCycleOverlay from "./PublicPOS/PublicPOSThemeCycleOverlay"
 import PublicPOSValidationOverlay from "./PublicPOS/PublicPOSValidationOverlay"
-import AppTopBar from "./ui/AppTopBar"
 import StagingBanner from "./StagingBanner"
+import AppTopBar from "./ui/AppTopBar"
 
 /**
  * PublicPOSDashboard - Public-facing POS for any Blink username
@@ -512,8 +512,12 @@ export default function PublicPOSDashboard({
       <main
         className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mobile-content ${
           isFixedView
-            ? isBlinkClassic && !showingInvoice
-              ? "h-[calc(100dvh-100px)] overflow-hidden py-2"
+            ? isBlinkClassic
+              ? showingInvoice
+                ? // The invoice screen has no top bar: use the full height so
+                  // Cancel sits at the bottom of the screen.
+                  "h-[100dvh] overflow-hidden py-2"
+                : "h-[calc(100dvh-100px)] overflow-hidden py-2"
               : "h-[calc(100dvh-80px)] overflow-hidden py-2"
             : "py-6"
         }`}

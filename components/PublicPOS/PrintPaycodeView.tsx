@@ -158,9 +158,12 @@ export default function PrintPaycodeView({
 
   // In overlay mode (onBack provided) cover the host dashboard with a
   // full-screen fixed layer; on the standalone route flow with the page.
+  // Blink themes lay the screen out as a column so the actions sit at the
+  // bottom of the screen, as in the app.
+  const layoutClasses = isBlinkClassic ? "flex flex-col" : ""
   const containerClasses = onBack
-    ? `fixed inset-0 z-50 overflow-y-auto ${bgClasses}`
-    : `min-h-screen ${bgClasses}`
+    ? `fixed inset-0 z-50 overflow-y-auto ${bgClasses} ${layoutClasses}`
+    : `min-h-screen ${bgClasses} ${layoutClasses}`
 
   return (
     <div
@@ -176,7 +179,7 @@ export default function PrintPaycodeView({
 
       {/* App-style content (Blink themes). Same data and actions as below. */}
       {isBlinkClassic && (
-        <main className="max-w-md mx-auto px-5 pb-6 print:hidden">
+        <main className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col print:hidden">
           {validating ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-bk-accent border-t-transparent" />
@@ -190,7 +193,7 @@ export default function PrintPaycodeView({
               <p className="text-bk-p3 text-bk-muted">{validationError.suggestion}</p>
             </div>
           ) : (
-            <div className="text-center flex flex-col gap-4 pt-2">
+            <div className="flex-1 text-center flex flex-col gap-4 pt-2">
               <div>
                 <p className="text-bk-h2 font-bold text-bk-text">
                   Pay {paycode.lightningAddress}
@@ -223,7 +226,7 @@ export default function PrintPaycodeView({
                 for creating a fresh invoice.
               </InfoBox>
 
-              <div className="flex flex-col gap-1 pt-4">
+              <div className="mt-auto flex flex-col gap-1 pt-4">
                 <PrimaryButton onClick={() => window.print()}>
                   Print QR code
                 </PrimaryButton>
