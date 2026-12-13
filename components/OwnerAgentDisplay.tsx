@@ -105,6 +105,56 @@ export default function OwnerAgentDisplay({
     )
   }
 
+  // Blink themes, voucher views: the voucher wallet is named in the top bar, so
+  // this row carries the expiry picker and the Bitcoin / Dollar mode with its
+  // capacity dot (Figma "Single voucher" / "Multi-voucher").
+  if (isBlinkClassic) {
+    if (!voucherWallet) {
+      return (
+        <div className="flex justify-center mb-2 text-bk-p3 font-bold">
+          <button
+            onClick={() => setShowVoucherWalletSettings(true)}
+            className="flex items-center gap-2 px-3 py-1 rounded-full text-bk-warning active:bg-bk-pressed"
+          >
+            <span className="w-2 h-2 rounded-full bg-bk-warning" aria-hidden="true" />
+            Connect voucher wallet
+          </button>
+        </div>
+      )
+    }
+    if (currentView === "vouchermanager") return null
+    const isUsd = currentVoucherCurrencyMode === "USD"
+    return (
+      <div className="flex items-center justify-center gap-2 mb-2 pt-1">
+        <ExpirySelector
+          value={voucherExpiry}
+          onChange={(expiryId: string) => {
+            setVoucherExpiry(expiryId as VoucherExpiry)
+            const ref = currentView === "voucher" ? voucherRef : multiVoucherRef
+            ref.current?.setSelectedExpiry?.(expiryId)
+          }}
+        />
+        <span
+          className="h-[30px] inline-flex items-center gap-1.5 px-3 rounded-full bg-bk-accent text-black text-bk-p3 font-bold"
+          title="Wallet capacity"
+        >
+          {voucherWalletBalanceLoading ? (
+            <span className="animate-spin w-2.5 h-2.5 border border-black border-t-transparent rounded-full" />
+          ) : (
+            <span
+              className={`w-2 h-2 rounded-full ring-1 ring-black/40 ${getCapacityColor(
+                isUsd ? currentAmountInUsdCents : currentAmountInSats,
+                isUsd ? (voucherWalletUsdBalance ?? 0) : (voucherWalletBalance ?? 0),
+              )}`}
+              aria-hidden="true"
+            />
+          )}
+          {isUsd ? "Dollar" : "Bitcoin"}
+        </span>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-1 mb-2 bg-white dark:bg-black">
       {/* Owner Display Row - 3-column layout: Owner | View Label | Expiry Selector */}
