@@ -7,6 +7,7 @@
  * Use them only when `isBlinkClassic` is true; the retro themes keep their
  * existing markup.
  */
+import Link from "next/link"
 import React from "react"
 
 import { ArrowLeftIcon, CaretRightIcon, CheckCircleIcon } from "./icons"
@@ -86,7 +87,16 @@ export function Row({
         </span>
       )}
       <span className="flex-1 min-w-0 text-left">
-        <span className={cx("block text-bk-p2 text-bk-text truncate", titleClassName)}>
+        <span
+          className={cx(
+            "block text-bk-p2 truncate",
+            // A colour in titleClassName replaces the default text colour.
+            /\btext-bk-(accent|error|success|muted)\b/.test(titleClassName || "")
+              ? undefined
+              : "text-bk-text",
+            titleClassName,
+          )}
+        >
           {title}
         </span>
         {subtitle && (
@@ -113,10 +123,7 @@ export function Row({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className={cx(
-          base,
-          "-mx-[14px] px-[14px] w-[calc(100%+28px)] first:rounded-t-xl last:rounded-b-xl active:bg-bk-pressed disabled:opacity-40",
-        )}
+        className={cx(base, "active:bg-bk-pressed disabled:opacity-40")}
         {...rest}
       >
         {content}
@@ -127,6 +134,18 @@ export function Row({
     <div className={base} {...rest}>
       {content}
     </div>
+  )
+}
+
+/** A Row that navigates with next/link (same look as an interactive Row). */
+export function RowLink({
+  href,
+  ...rowProps
+}: { href: string } & Omit<React.ComponentProps<typeof Row>, "onClick">) {
+  return (
+    <Link href={href} className="block active:bg-bk-pressed transition-colors">
+      <Row {...rowProps} />
+    </Link>
   )
 }
 
@@ -154,10 +173,12 @@ export function ScreenHeader({
         <button
           type="button"
           onClick={onBack}
-          aria-label={backLabel}
           className="-ml-2 p-2 text-bk-text rounded-full active:bg-bk-pressed"
         >
           <ArrowLeftIcon size={24} />
+          {/* Text (not aria-label) so both the accessible name and
+              `button:has-text("Back")` selectors keep working. */}
+          <span className="sr-only">{backLabel}</span>
         </button>
       )}
       <h1 className="flex-1 min-w-0 truncate text-bk-h2 font-bold text-bk-text">

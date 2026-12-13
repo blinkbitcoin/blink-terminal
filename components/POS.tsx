@@ -2022,7 +2022,9 @@ const POS = forwardRef<POSRef, POSProps>(
                       <span
                         className={`text-gray-600 dark:text-gray-400 ${
                           // Secondary amount is 2 sizes smaller than main amount (with desktop scaling)
-                          getDynamicFontSize(amount).match(/text-6xl|text-7xl|text-bk-amount/)
+                          getDynamicFontSize(amount).match(
+                            /text-6xl|text-7xl|text-bk-amount/,
+                          )
                             ? "text-4xl md:text-5xl"
                             : getDynamicFontSize(amount).includes("text-5xl")
                               ? "text-3xl md:text-4xl"
