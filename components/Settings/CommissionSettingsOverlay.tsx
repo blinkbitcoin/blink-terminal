@@ -2,6 +2,8 @@
  * CommissionSettingsOverlay - Commission percentage configuration
  * Extracted from Dashboard.js
  */
+import { Card, Chip, Screen, ScreenHeader } from "../ui/AppStyle"
+import { PlusIcon } from "../ui/icons"
 
 interface CommissionSettingsOverlayProps {
   commissionEnabled: boolean
@@ -28,6 +30,123 @@ export default function CommissionSettingsOverlay({
   getSubmenuHeaderClasses,
   getSelectionTileClasses,
 }: CommissionSettingsOverlayProps) {
+  if (isBlinkClassic) {
+    return (
+      <Screen
+        header={
+          <ScreenHeader
+            title="Commission % Settings"
+            onBack={() => {
+              setShowCommissionSettings(false)
+              setShowPercentSettings(true)
+            }}
+          />
+        }
+        bodyClassName="pt-2"
+      >
+        <div
+          className="flex flex-col gap-4"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <p className="text-bk-p3 text-bk-muted">
+            When enabled, a commission selection screen will appear after entering a
+            voucher amount. The commission percentage is deducted from the voucher value -
+            for example, a $100 voucher with 2% commission creates a voucher worth $98 in
+            sats.
+          </p>
+
+          <Card>
+            {/* Enable/Disable Commission */}
+            <div className="flex items-center gap-3 min-h-[52px] py-[14px]">
+              <div className="flex-1 min-w-0">
+                <h3 className="text-bk-p2 text-bk-text">Enable Commission</h3>
+                <p className="text-bk-p4 text-bk-muted">
+                  Show commission options when creating vouchers
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommissionEnabled(!commissionEnabled)}
+                aria-pressed={commissionEnabled}
+                className={`relative inline-flex h-[30px] w-[50px] shrink-0 items-center rounded-full transition-colors ${
+                  commissionEnabled ? "bg-bk-accent" : "bg-bk-muted dark:bg-bk-neutral"
+                }`}
+              >
+                <span
+                  className={`inline-block h-[26px] w-[26px] rounded-full bg-white shadow transition-transform ${
+                    commissionEnabled ? "translate-x-[22px]" : "translate-x-[2px]"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {commissionEnabled && (
+              <div className="py-[14px]">
+                <label className="block text-bk-p3 text-bk-muted mb-3">
+                  Commission Percentage Options (1-4 presets)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {commissionPresets.map((preset, index) => (
+                    <div
+                      key={index}
+                      className="flex items-center h-10 rounded-lg bg-bk-bg pl-1 pr-2"
+                    >
+                      <input
+                        type="number"
+                        value={preset}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                          const newPresets = [...commissionPresets]
+                          newPresets[index] = parseFloat(e.target.value) || 0
+                          setCommissionPresets(newPresets)
+                        }}
+                        className="w-10 h-8 bg-transparent text-center text-bk-p2 text-bk-text focus:outline-none"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                      />
+                      <span className="text-bk-p3 text-bk-muted">%</span>
+                      {commissionPresets.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCommissionPresets(
+                              commissionPresets.filter((_, i) => i !== index),
+                            )
+                          }
+                          className="ml-2 w-6 h-6 flex items-center justify-center rounded-full text-bk-error text-xl leading-none active:bg-bk-pressed"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {commissionPresets.length < 4 && (
+                  <Chip
+                    className="mt-3"
+                    onClick={() =>
+                      setCommissionPresets([
+                        ...commissionPresets,
+                        commissionPresets.length === 1
+                          ? 2
+                          : commissionPresets.length === 2
+                            ? 3
+                            : 4,
+                      ])
+                    }
+                  >
+                    <PlusIcon size={14} />
+                    Add Option
+                  </Chip>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div
