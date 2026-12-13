@@ -766,17 +766,17 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
                 )}
               </div>
 
-              {selectedVoucher.commissionPercent &&
-                selectedVoucher.commissionPercent > 0 && (
-                  <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                    <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-                      Commission
-                    </div>
-                    <div className="text-lg font-medium text-gray-900 dark:text-gray-100">
-                      {selectedVoucher.commissionPercent}%
-                    </div>
+              {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+              {(selectedVoucher.commissionPercent ?? 0) > 0 && (
+                <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+                  <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                    Commission
                   </div>
-                )}
+                  <div className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                    {selectedVoucher.commissionPercent}%
+                  </div>
+                </div>
+              )}
 
               <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
@@ -1179,7 +1179,8 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
                               ? `$${(voucher.usdAmountCents / 100).toFixed(2)}`
                               : `${voucher.amount.toLocaleString()} sats`}
                           </span>
-                          {voucher.commissionPercent && voucher.commissionPercent > 0 && (
+                          {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+                          {(voucher.commissionPercent ?? 0) > 0 && (
                             <span className="text-xs text-gray-500 dark:text-gray-400">
                               +{voucher.commissionPercent}%
                             </span>

@@ -65,6 +65,37 @@ beforeEach(() => {
   global.fetch = fetchMock as unknown as typeof fetch
 })
 
+describe("VoucherManager commission label", () => {
+  // The row's amount line: "<amount>", optional "+N%", currency badge.
+  const amountLine = async () => (await screen.findByText("500 sats")).parentElement!
+
+  const textNodes = (el: Element) =>
+    Array.from(el.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+
+  it("renders no stray 0 when the commission is 0", async () => {
+    fetchMock.mockImplementation(() => ok(listBody(["a".repeat(32)])))
+
+    render(<VoucherManager {...props({ apiKey: "blink_owner" })} />)
+
+    const line = await amountLine()
+    expect(textNodes(line)).not.toContain("0")
+    expect(line.textContent).not.toMatch(/%/)
+  })
+
+  it("shows the commission when it is above 0", async () => {
+    const body = listBody(["a".repeat(32)])
+    body.vouchers[0].commissionPercent = 5
+    fetchMock.mockImplementation(() => ok(body))
+
+    render(<VoucherManager {...props({ apiKey: "blink_owner" })} />)
+
+    const line = await amountLine()
+    expect(line.textContent).toContain("+5%")
+  })
+})
+
 describe("VoucherManager", () => {
   it("lists with the voucher wallet key header and the environment", async () => {
     fetchMock.mockImplementation(() => ok(listBody(["a".repeat(32)])))
