@@ -8,9 +8,9 @@
  *
  * Paths copied from phosphor-react-native (src/defs/<Name>.tsx, "regular").
  */
-import React from "react"
+import React, { type SVGProps } from "react"
 
-export interface IconProps extends React.SVGProps<SVGSVGElement> {
+export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number
 }
 

@@ -7,6 +7,7 @@ import {
   type CurrencyMetadata,
 } from "../lib/currency-utils"
 import type { PaymentData } from "../lib/hooks/useBlinkWebSocket"
+import { useTheme } from "../lib/hooks/useTheme"
 import {
   formatBitcoinAmount,
   formatNumber,
@@ -15,6 +16,8 @@ import {
   type BitcoinFormatPreference,
   type NumberFormatPreference,
 } from "../lib/number-format"
+
+import { DocumentIcon, SuccessIcon } from "./ui/icons"
 
 interface PaymentAnimationProps {
   show: boolean
@@ -64,6 +67,7 @@ export default function PaymentAnimation({
     "idle",
   )
   const [printError, setPrintError] = useState<string>("")
+  const { isBlinkClassic } = useTheme()
 
   // Play sound when animation shows (uses shared audio utility for iOS compatibility)
   useEffect(() => {
@@ -193,6 +197,96 @@ export default function PaymentAnimation({
   }
 
   const showPrintButton = printAvailable && !!onPrintReceipt
+
+  const printLabel =
+    printState === "printing"
+      ? "Printing…"
+      : printState === "done"
+        ? "Printed ✓"
+        : printState === "error"
+          ? "Retry print"
+          : "Print receipt"
+
+  if (isBlinkClassic) {
+    // App-style "Payment received" (Blink themes): full-screen staticSuccess
+    // green, white badge, details card, black Done, then Print receipt.
+    return (
+      <div
+        className={`payment-overlay ${show ? "active" : ""}`}
+        onClick={handleOverlayClick}
+        onTouchStart={handleTouchStart}
+        style={{
+          background: "#00A700",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "stretch",
+          fontFamily: "'Source Sans Pro', sans-serif",
+        }}
+      >
+        <div className="flex-1 flex flex-col items-center justify-center px-5 text-white text-center">
+          <SuccessIcon size={80} className="text-white mb-4" />
+          <div className="text-bk-h2 font-bold mb-2">Payment received</div>
+
+          {payment && (
+            <div className="w-full max-w-md">
+              <div
+                className={`${primaryAmount.length <= 8 ? "text-[64px]" : getPrimaryFontSizeClass(primaryAmount)} font-bold leading-tight break-words`}
+              >
+                {primaryAmount}
+              </div>
+              {secondaryAmount && (
+                <div className="text-bk-p1 mt-1">{secondaryAmount}</div>
+              )}
+              {tipLine && <div className="text-bk-p3 mt-1 opacity-90">{tipLine}</div>}
+
+              {(payment.merchant || payment.memo) && (
+                <div className="mt-6 rounded-xl px-[14px] bg-white/[0.14] divide-y divide-white/25 text-left">
+                  {payment.merchant && (
+                    <div className="flex items-center justify-between gap-3 py-[14px] text-bk-p3">
+                      <span>Paid to</span>
+                      <span className="font-bold truncate">@{payment.merchant}</span>
+                    </div>
+                  )}
+                  {payment.memo && (
+                    <div className="flex items-start justify-between gap-3 py-[14px] text-bk-p3">
+                      <span className="shrink-0">Memo</span>
+                      <span className="font-bold text-right break-words min-w-0">
+                        {payment.memo}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 pb-8 pt-4 w-full max-w-md mx-auto flex flex-col gap-1">
+          <button
+            onClick={handleDone}
+            className="w-full h-[50px] rounded-full bg-black text-white text-bk-button font-bold active:opacity-80"
+          >
+            Done
+          </button>
+          {showPrintButton && (
+            <button
+              onClick={handlePrint}
+              disabled={printState === "printing"}
+              className="w-full h-[50px] rounded-full text-white text-bk-button font-bold flex items-center justify-center gap-2 active:bg-white/10 disabled:opacity-60"
+            >
+              <DocumentIcon size={20} />
+              {printLabel}
+            </button>
+          )}
+          {printState === "error" && printError && (
+            <div className="text-white text-center text-bk-p3 opacity-90">
+              {printError}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div
