@@ -1,3 +1,6 @@
+import { useTheme } from "../../lib/hooks/useTheme"
+import { Screen, ScreenHeader } from "../ui/AppStyle"
+
 import KeyManagementSection from "./KeyManagementSection"
 
 interface KeyManagementOverlayProps {
@@ -11,6 +14,24 @@ export default function KeyManagementOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: KeyManagementOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  if (isBlinkClassic) {
+    return (
+      <Screen
+        header={
+          <ScreenHeader
+            title="Key Management"
+            onBack={() => setShowKeyManagement(false)}
+          />
+        }
+        bodyClassName="pt-2"
+      >
+        <KeyManagementSection />
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div className="min-h-screen">
