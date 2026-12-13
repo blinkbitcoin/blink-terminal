@@ -12,7 +12,10 @@ import { useState } from "react"
 import { useCombinedAuth } from "../../lib/hooks/useCombinedAuth"
 import { useTheme } from "../../lib/hooks/useTheme"
 import BlinkAccountSetup from "../auth/BlinkAccountSetup"
+import { BlinkMark, SecondaryButton, StatusPill } from "../ui/AppStyle"
+import { CaretRightIcon, CoinsIcon, KeyIcon } from "../ui/icons"
 
+import { PointCheck, SetupError, SetupPoints, SetupScreen } from "./AppSetupParts"
 import BlinkLnAddressSetup from "./BlinkLnAddressSetup"
 import NpubCashSetup from "./NpubCashSetup"
 import NWCSetup from "./NWCSetup"
@@ -61,7 +64,7 @@ interface NpubCashData {
 }
 
 export default function WalletSetup({ onComplete, onSkip }: WalletSetupProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const {
     addNWCConnection: addConnection,
     addBlinkLnAddressWallet,
@@ -186,6 +189,17 @@ export default function WalletSetup({ onComplete, onSkip }: WalletSetupProps) {
     )
   }
 
+  if (walletType === "blink-api-key" && isBlinkClassic) {
+    // The app-style screen has its own header with the back arrow.
+    return (
+      <BlinkAccountSetup
+        onComplete={handleBlinkApiKeyComplete}
+        onSkip={onSkip}
+        onBack={() => setWalletType(null)}
+      />
+    )
+  }
+
   if (walletType === "blink-api-key") {
     return (
       <div className="relative">
@@ -222,6 +236,109 @@ export default function WalletSetup({ onComplete, onSkip }: WalletSetupProps) {
   }
 
   // Main selection screen
+  if (isBlinkClassic) {
+    // App style (Blink themes): same four options, copy and handlers as below.
+    const options: Array<{
+      type: WalletType
+      icon: React.ReactNode
+      title: string
+      badge?: React.ReactNode
+      description: string
+      features: string[]
+    }> = [
+      {
+        type: "blink-ln-address",
+        icon: <BlinkMark size={32} />,
+        title: "Blink Lightning Address",
+        badge: <StatusPill tone="accent">Recommended</StatusPill>,
+        description: "Connect with your Blink username - quick and easy setup",
+        features: ["Simple Setup", "No API Key", "Instant"],
+      },
+      {
+        type: "npub-cash",
+        icon: <CoinsIcon size={22} className="text-bk-accent" />,
+        title: "npub.cash (Cashu)",
+        badge: <StatusPill tone="success">New</StatusPill>,
+        description: "Receive payments as Cashu ecash tokens",
+        features: ["Zero Fees", "Privacy", "No API Key"],
+      },
+      {
+        type: "blink-api-key",
+        icon: <KeyIcon size={22} className="text-bk-accent" />,
+        title: "Blink API Key",
+        description: "Full features including transaction history",
+        features: ["Tx History", "Balance", "Full Features"],
+      },
+      {
+        type: "nwc",
+        icon: (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/nwc_light.svg" alt="NWC" className="w-8 h-8 dark:hidden" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/nwc_dark.svg" alt="NWC" className="w-8 h-8 hidden dark:block" />
+          </>
+        ),
+        title: "Nostr Wallet Connect",
+        description: "Alby, Coinos, Zeus, minibits.cash, etc.",
+        features: ["Any NWC Wallet", "Flexible", "Decentralized"],
+      },
+    ]
+    return (
+      <SetupScreen
+        title="Connect a Wallet"
+        subtitle="Choose how you want to receive payments"
+        footer={
+          onSkip && <SecondaryButton onClick={onSkip}>Skip for now</SecondaryButton>
+        }
+      >
+        {error && <SetupError>{error}</SetupError>}
+
+        <div className="rounded-xl bg-bk-surface px-[14px] divide-y divide-bk-neutral">
+          {options.map((option) => (
+            <button
+              key={option.type}
+              type="button"
+              onClick={() => setWalletType(option.type)}
+              className="w-full flex items-center gap-3 py-[14px] text-left active:bg-bk-pressed"
+            >
+              <span className="shrink-0 w-11 h-11 rounded-full bg-bk-bg flex items-center justify-center overflow-hidden">
+                {option.icon}
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="flex items-center gap-2 flex-wrap">
+                  <span className="text-bk-p2 font-bold text-bk-text">
+                    {option.title}
+                  </span>
+                  {option.badge}
+                </span>
+                <span className="block text-bk-p4 text-bk-text-2">
+                  {option.description}
+                </span>
+                <span className="block text-bk-p4 text-bk-muted">
+                  {option.features.join(" · ")}
+                </span>
+              </span>
+              <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+            </button>
+          ))}
+        </div>
+
+        <SetupPoints
+          title="Why connect a wallet?"
+          points={[
+            { icon: <PointCheck />, text: "Receive payments directly to your wallet" },
+            { icon: <PointCheck />, text: "Forward tips to employees" },
+            {
+              icon: <PointCheck />,
+              text: "Track your transactions (API key or NWC only)",
+            },
+          ]}
+        />
+      </SetupScreen>
+    )
+  }
+
   return (
     <div
       className={`rounded-2xl p-6 ${darkMode ? "bg-gray-800" : "bg-white"} shadow-xl max-w-md mx-auto`}

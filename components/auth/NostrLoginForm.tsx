@@ -27,9 +27,17 @@ import {
   InfoBox,
   PrimaryButton,
   Row,
+  ScreenHeader,
   SecondaryButton,
 } from "../ui/AppStyle"
-import { KeyIcon, LightningIcon, LockIcon } from "../ui/icons"
+import {
+  CheckCircleIcon,
+  InfoIcon,
+  KeyIcon,
+  LightningIcon,
+  LockIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 import NostrConnectModal from "./NostrConnectModal"
 
@@ -513,6 +521,68 @@ export default function NostrLoginForm({ footer }: NostrLoginFormProps = {}) {
   }
 
   // v24: Manual Step 2 View - Show when pubkey obtained, waiting for user to tap to continue signing
+  if (awaitingStep2 && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <div className="flex-1 w-full max-w-md mx-auto px-5 pt-16 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col">
+          <div className="text-center flex flex-col items-center">
+            <CheckCircleIcon size={72} className="text-bk-success" />
+            <h1 className="mt-4 text-bk-h1 font-bold text-bk-text">
+              Identity Confirmed!
+            </h1>
+            <p className="mt-2 text-bk-p2 text-bk-text-2">Step 1 of 2 complete</p>
+            {step1Pubkey && (
+              <p className="mt-1 text-bk-p4 text-bk-muted font-mono">
+                {step1Pubkey.substring(0, 8)}...
+                {step1Pubkey.substring(step1Pubkey.length - 8)}
+              </p>
+            )}
+          </div>
+
+          <InfoBox
+            className="mt-8"
+            icon={<InfoIcon size={18} className="text-bk-accent" />}
+          >
+            <strong>Almost there!</strong> Amber has confirmed your identity. Now tap the
+            button below to sign in securely.
+          </InfoBox>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton onClick={handleContinueToAmber} disabled={signingIn}>
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Opening Amber...
+                </>
+              ) : (
+                "Continue to Amber"
+              )}
+            </PrimaryButton>
+
+            {displayError && (
+              <div
+                role="alert"
+                className="mt-2 rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                <p>{displayError}</p>
+                <p className="mt-1 text-bk-p4">Tap the button above to try again</p>
+              </div>
+            )}
+
+            <SecondaryButton onClick={handleCancelStep2} disabled={signingIn}>
+              Cancel and start over
+            </SecondaryButton>
+
+            <p className="text-center text-bk-p4 text-bk-muted">
+              Having trouble? Make sure Amber is installed and try tapping the button
+              above.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (awaitingStep2) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -652,6 +722,79 @@ export default function NostrLoginForm({ footer }: NostrLoginFormProps = {}) {
   }
 
   // Create Account View
+  if (authMode === "create" && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <ScreenHeader
+          title="Create New Account"
+          onBack={handleBackToMain}
+          backLabel="Back to sign-in options"
+        />
+        <form
+          onSubmit={handleCreateAccount}
+          className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col"
+        >
+          <p className="text-bk-p2 text-bk-text-2">
+            Your private key will be encrypted with this password
+          </p>
+
+          <div className="mt-6 flex flex-col gap-4">
+            <AppPasswordField
+              id="password"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              placeholder="Enter a strong password"
+              minLength={8}
+              autoFocus
+              autoComplete="new-password"
+              hint="Minimum 8 characters"
+            />
+            <AppPasswordField
+              id="confirmPassword"
+              label="Confirm Password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              placeholder="Confirm your password"
+              minLength={8}
+              autoComplete="new-password"
+            />
+
+            {displayError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                {displayError}
+              </div>
+            )}
+
+            <InfoBox icon={<WarningIcon size={18} className="text-bk-warning" />}>
+              <strong>Important:</strong> Remember your password! It&apos;s the only way
+              to access your account. We cannot recover it.
+            </InfoBox>
+          </div>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton
+              type="submit"
+              disabled={signingIn || password.length < 8 || password !== confirmPassword}
+            >
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Creating Account...
+                </>
+              ) : (
+                "Create Account"
+              )}
+            </PrimaryButton>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   if (authMode === "create") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -795,6 +938,58 @@ export default function NostrLoginForm({ footer }: NostrLoginFormProps = {}) {
   }
 
   // Password Sign-In View (returning users)
+  if (authMode === "password" && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <ScreenHeader
+          title="Welcome Back"
+          onBack={handleBackToMain}
+          backLabel="Back to sign-in options"
+        />
+        <form
+          onSubmit={handlePasswordSignIn}
+          className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col"
+        >
+          <p className="text-bk-p2 text-bk-text-2">Enter your password to sign in</p>
+
+          <div className="mt-6 flex flex-col gap-4">
+            <AppPasswordField
+              id="loginPassword"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              placeholder="Enter your password"
+              autoFocus
+              autoComplete="current-password"
+            />
+
+            {displayError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                {displayError}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton type="submit" disabled={signingIn || !password}>
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Signing In...
+                </>
+              ) : (
+                "Sign In"
+              )}
+            </PrimaryButton>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   if (authMode === "password") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -1625,6 +1820,62 @@ export default function NostrLoginForm({ footer }: NostrLoginFormProps = {}) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ─── Blink themes (app style) helpers ────────────────────────────
+
+/** Spinner sized for a PrimaryButton label. */
+function ButtonSpinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="animate-spin rounded-full h-5 w-5 border-2 border-bk-on-accent border-t-transparent"
+    />
+  )
+}
+
+/** Labelled password input in the app style (50px surface field, accent focus border). */
+function AppPasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  minLength,
+  autoFocus,
+  autoComplete,
+  hint,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  minLength?: number
+  autoFocus?: boolean
+  autoComplete: string
+  hint?: string
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-bk-p3 text-bk-text mb-2">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="password"
+        value={value}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full h-[50px] px-[14px] rounded-lg bg-bk-surface border border-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:border-bk-accent focus:outline-none"
+        required
+        minLength={minLength}
+        autoFocus={autoFocus}
+        autoComplete={autoComplete}
+      />
+      {hint && <p className="mt-1 text-bk-p4 text-bk-muted">{hint}</p>}
     </div>
   )
 }

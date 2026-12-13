@@ -12,6 +12,10 @@
  * - SessionEstablishmentModal (extension sign-in flow)
  */
 
+import { useTheme } from "../../lib/hooks/useTheme"
+import { Card } from "../ui/AppStyle"
+import { CloseIcon } from "../ui/icons"
+
 interface Stage {
   id: string
   label: string
@@ -33,6 +37,7 @@ export default function ProgressStepper({
   currentStage,
   errorStage,
 }: ProgressStepperProps) {
+  const { isBlinkClassic } = useTheme()
   const getStageStatus = (stageId: string): StageStatus => {
     const stageIds = stages.map((s) => s.id)
     const order = [...stageIds, "complete"]
@@ -50,6 +55,66 @@ export default function ProgressStepper({
     if (stageIndex < currentIndex || currentStage === "complete") return "complete"
     if (stageIndex === currentIndex) return "current"
     return "pending"
+  }
+
+  if (isBlinkClassic) {
+    // App style (Blink themes): a card of rows, one per stage.
+    return (
+      <Card className="my-4">
+        {stages.map((s) => {
+          const status = getStageStatus(s.id)
+          return (
+            <div key={s.id} className="flex items-center gap-3 min-h-[52px] py-[14px]">
+              {status === "complete" && (
+                <span className="w-6 h-6 rounded-full bg-bk-success text-white flex items-center justify-center shrink-0">
+                  <svg
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2.5"
+                      d="M5 13l4 4L19 7"
+                    />
+                  </svg>
+                </span>
+              )}
+              {status === "current" && (
+                <span
+                  aria-hidden="true"
+                  className="w-6 h-6 rounded-full border-[3px] border-bk-accent border-t-transparent animate-spin shrink-0"
+                />
+              )}
+              {status === "pending" && (
+                <span className="w-6 h-6 rounded-full border-2 border-bk-muted shrink-0" />
+              )}
+              {status === "error" && (
+                <span className="w-6 h-6 rounded-full bg-bk-error text-white flex items-center justify-center shrink-0">
+                  <CloseIcon size={14} />
+                </span>
+              )}
+              <span
+                className={`text-bk-p2 ${
+                  status === "complete"
+                    ? "text-bk-text"
+                    : status === "current"
+                      ? "text-bk-text font-bold"
+                      : status === "error"
+                        ? "text-bk-error"
+                        : "text-bk-muted"
+                }`}
+              >
+                {s.label}
+              </span>
+            </div>
+          )
+        })}
+      </Card>
+    )
   }
 
   return (
