@@ -217,6 +217,9 @@ export default function PaymentAnimation({
         onTouchStart={handleTouchStart}
         style={{
           background: "#00A700",
+          // dvh keeps Done and Print receipt at the visible bottom on mobile
+          // browsers, where 100vh runs under the toolbar.
+          height: "100dvh",
           display: "flex",
           flexDirection: "column",
           alignItems: "stretch",
@@ -261,7 +264,7 @@ export default function PaymentAnimation({
           )}
         </div>
 
-        <div className="px-5 pb-8 pt-4 w-full max-w-md mx-auto flex flex-col gap-1">
+        <div className="px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 w-full max-w-md mx-auto flex flex-col gap-1">
           <button
             onClick={handleDone}
             className="w-full h-[50px] rounded-full bg-black text-white text-bk-button font-bold active:opacity-80"
