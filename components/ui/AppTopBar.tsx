@@ -15,6 +15,8 @@ export interface TopBarPill {
   key: string
   label: string
   ariaLabel: string
+  /** Optional 16px icon before the label. */
+  icon?: React.ReactNode
   active: boolean
   onClick: () => void
   disabled?: boolean
@@ -46,8 +48,9 @@ export default function AppTopBar({
         disabled={p.disabled}
         aria-label={p.ariaLabel}
         title={p.title}
-        className="disabled:opacity-40"
+        className={`disabled:opacity-40${p.icon ? " inline-flex items-center gap-1" : ""}`}
       >
+        {p.icon}
         {p.label}
       </Pill>
     ))

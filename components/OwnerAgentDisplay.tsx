@@ -79,6 +79,32 @@ export default function OwnerAgentDisplay({
   )
     return null
 
+  // Blink themes, POS and cart: the receiving account is named in the top bar,
+  // so this row only speaks up when there is no wallet or a split is active.
+  if (isBlinkClassic && (currentView === "pos" || currentView === "cart")) {
+    const hasWallet = activeNWC || activeNpubCashWallet || activeBlinkAccount
+    const showSplit = !!activeSplitProfile && !isSparkLnAddress
+    if (hasWallet && !showSplit) return null
+    return (
+      <div className="flex justify-center mb-2 text-bk-p3 font-bold">
+        {!hasWallet ? (
+          <button
+            onClick={() => setShowAccountSettings(true)}
+            className="flex items-center gap-2 px-3 py-1 rounded-full text-bk-warning active:bg-bk-pressed"
+          >
+            <span className="w-2 h-2 rounded-full bg-bk-warning" aria-hidden="true" />
+            Connect wallet to start
+          </button>
+        ) : (
+          <span className="flex items-center gap-2 px-3 py-1 text-bk-success">
+            <span className="w-2 h-2 rounded-full bg-bk-success" aria-hidden="true" />
+            {activeSplitProfile?.label}
+          </span>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-1 mb-2 bg-white dark:bg-black">
       {/* Owner Display Row - 3-column layout: Owner | View Label | Expiry Selector */}
