@@ -12,6 +12,23 @@ import { useState } from "react"
 import { useCombinedAuth } from "../../lib/hooks/useCombinedAuth"
 import { useTheme } from "../../lib/hooks/useTheme"
 import type { BitcoinFormatPreference } from "../../lib/number-format"
+import {
+  Card,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  SectionLabel,
+  Spinner,
+  ErrorBox,
+} from "../ui/AppStyle"
+import {
+  ArrowSquareOutIcon,
+  BookIcon,
+  CardIcon,
+  KeyIcon,
+  PlusIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 import BoltcardCard from "./BoltcardCard"
 import BoltcardDetails from "./BoltcardDetails"
@@ -67,7 +84,7 @@ export default function BoltcardSection({
   exchangeRate = null,
   bitcoinFormat = "sats",
 }: BoltcardSectionProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const { publicKey } = useCombinedAuth()
 
   // Check if we have a configured wallet
@@ -199,6 +216,190 @@ export default function BoltcardSection({
       return voucherWalletUsdBalance || 0
     }
     return voucherWalletBtcBalance || 0
+  }
+
+  // Modals shared by both styles (each restyles itself for the Blink themes).
+  const modals = (
+    <>
+      {/* Card Details Modal */}
+      {selectedCard && (
+        <BoltcardDetails
+          card={selectedCard}
+          onClose={() => setSelectedCard(null)}
+          onUpdate={handleUpdate}
+          onDisable={handleDisable}
+          onEnable={handleEnable}
+          onWipe={handleWipe}
+          onResetDaily={handleResetDaily}
+          onFund={(card: BoltcardRecord) => setFundingCard(card)}
+          onFundCard={fundCard}
+          fetchDetails={fetchCardDetails}
+          walletBalance={getWalletBalanceForCard(selectedCard)}
+          exchangeRate={exchangeRate}
+          bitcoinFormat={bitcoinFormat}
+        />
+      )}
+
+      {/* Fund Card Modal */}
+      {fundingCard && (
+        <BoltcardFundCard
+          card={fundingCard}
+          walletBalance={getWalletBalanceForCard(fundingCard)}
+          onFund={handleFund}
+          onClose={() => setFundingCard(null)}
+          loading={loading}
+          exchangeRate={exchangeRate}
+          bitcoinFormat={bitcoinFormat}
+        />
+      )}
+
+      {/* Recovery Modal */}
+      {showRecovery && <BoltcardRecovery onClose={() => setShowRecovery(false)} />}
+    </>
+  )
+
+  // App style (Blink themes): the overlay's header names the screen; the list
+  // scrolls and "Add Card" is pinned to the bottom (Figma "Bolt Cards").
+  if (isBlinkClassic) {
+    if (!hasWallet) {
+      return (
+        <div className="h-full overflow-y-auto px-5 pb-4">
+          <InfoBox icon={<WarningIcon size={20} className="text-bk-warning" />}>
+            <div className="text-bk-p3 font-bold text-bk-text">
+              Sending Wallet Required
+            </div>
+            <p className="mt-1">
+              Configure a Sending Wallet in Settings first. Boltcards use this wallet to
+              fund withdrawals.
+            </p>
+          </InfoBox>
+        </div>
+      )
+    }
+
+    if (showRegister) {
+      return (
+        <div className="h-full flex flex-col">
+          <BoltcardRegister
+            onRegister={handleRegister}
+            onCancel={() => setShowRegister(false)}
+            loading={loading}
+            voucherWallet={voucherWallet}
+            voucherWalletBtcId={voucherWalletBtcId}
+            voucherWalletUsdId={voucherWalletUsdId}
+          />
+          {modals}
+        </div>
+      )
+    }
+
+    return (
+      <div className="h-full flex flex-col">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-4">
+          {error && <ErrorBox className="mb-3">{error}</ErrorBox>}
+
+          {/* Loading State */}
+          {loading && cards.length === 0 && (
+            <div className="text-center py-8">
+              <Spinner size={24} />
+              <p className="text-bk-p3 text-bk-muted mt-2">Loading cards...</p>
+            </div>
+          )}
+
+          {/* Cards List */}
+          {cards.length > 0 && (
+            <Card className="mb-3">
+              {cards.map((card) => (
+                <BoltcardCard
+                  key={card.id}
+                  card={card}
+                  compact
+                  onViewDetails={() => handleViewDetails(card)}
+                  onDisable={() => handleDisable(card.id)}
+                  onEnable={() => handleEnable(card.id)}
+                />
+              ))}
+            </Card>
+          )}
+
+          {/* Empty State */}
+          {!loading && cards.length === 0 && (
+            <div className="bg-bk-surface rounded-xl p-6 text-center mb-3">
+              <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-bk-pressed flex items-center justify-center text-bk-muted">
+                <CardIcon size={24} />
+              </div>
+              <h4 className="text-bk-p1 font-bold text-bk-text mb-1">No Boltcards Yet</h4>
+              <p className="text-bk-p3 text-bk-muted mb-1">
+                Add an NTAG424DNA card to enable tap-to-pay with Lightning
+              </p>
+              <p className="text-bk-p4 text-bk-muted mt-3">
+                Have a card that needs resetting?{" "}
+                <button
+                  onClick={() => setShowRecovery(true)}
+                  className="text-bk-accent font-bold"
+                >
+                  Recover card keys
+                </button>
+              </p>
+            </div>
+          )}
+
+          {/* Info Links */}
+          <SectionLabel>Need a card?</SectionLabel>
+          <Card>
+            <a
+              href="https://www.lasereyes.cards/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block active:bg-bk-pressed"
+            >
+              <Row
+                icon={<CardIcon size={20} />}
+                title="Get NTAG424DNA cards"
+                trailing={
+                  <ArrowSquareOutIcon size={18} className="shrink-0 text-bk-accent" />
+                }
+              />
+            </a>
+            <a
+              href="https://github.com/boltcard/boltcard"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block active:bg-bk-pressed"
+            >
+              <Row
+                icon={<BookIcon size={20} />}
+                title="Learn more about Boltcards"
+                trailing={
+                  <ArrowSquareOutIcon size={18} className="shrink-0 text-bk-accent" />
+                }
+              />
+            </a>
+            <Row
+              icon={<KeyIcon size={20} />}
+              title="Recover keys for an orphaned card"
+              chevron
+              onClick={() => setShowRecovery(true)}
+            />
+          </Card>
+        </div>
+
+        <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+          {cards.length > 0 || loading ? (
+            <PrimaryButton onClick={() => setShowRegister(true)}>
+              <PlusIcon size={20} />
+              Add Card
+            </PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={() => setShowRegister(true)}>
+              Add Your First Card
+            </PrimaryButton>
+          )}
+        </div>
+
+        {modals}
+      </div>
+    )
   }
 
   // Show warning if no wallet configured
