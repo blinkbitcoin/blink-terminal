@@ -6,6 +6,7 @@ import { useEffect } from "react"
 import NostrLoginForm from "../components/auth/NostrLoginForm"
 import { safeInternalRedirect } from "../lib/auth/safe-redirect"
 import { useCombinedAuth } from "../lib/hooks/useCombinedAuth"
+import { useTheme } from "../lib/hooks/useTheme"
 
 /**
  * Sign In Page - Dedicated Nostr authentication
@@ -22,6 +23,7 @@ export default function SignIn() {
   const router = useRouter()
   const { isReady } = router
   const { loading, isAuthenticated } = useCombinedAuth()
+  const { isBlinkClassic } = useTheme()
   const { redirect } = router.query
 
   // Redirect authenticated users away from sign-in page. Wait for router.isReady
@@ -38,8 +40,12 @@ export default function SignIn() {
   // Show loading while checking auth or redirecting
   if (loading || isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-amber-500 border-t-transparent"></div>
+      <div
+        className={`min-h-screen flex items-center justify-center ${isBlinkClassic ? "bg-bk-bg" : "bg-gray-50 dark:bg-black"}`}
+      >
+        <div
+          className={`animate-spin rounded-full h-12 w-12 border-4 ${isBlinkClassic ? "border-bk-accent" : "border-amber-500"} border-t-transparent`}
+        ></div>
       </div>
     )
   }
@@ -60,35 +66,48 @@ export default function SignIn() {
       {/* Remote logging (mobile, dev-only) is initialized globally in _app.tsx;
           no per-page logger script is needed here. */}
 
-      <div className="min-h-screen bg-gray-50 dark:bg-black">
-        {/* Nostr Login Form */}
-        <NostrLoginForm />
-
-        {/* Back to Public POS Link */}
-        <div className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-gray-50 dark:from-black to-transparent">
-          <div className="max-w-md mx-auto text-center">
+      {isBlinkClassic ? (
+        <NostrLoginForm
+          footer={
             <Link
               href="/setuppwa"
-              className="inline-flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-amber-500 transition-colors"
+              className="w-full h-[50px] flex items-center justify-center text-bk-button font-bold text-bk-accent"
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                />
-              </svg>
               Back to Public POS
             </Link>
+          }
+        />
+      ) : (
+        <div className="min-h-screen bg-gray-50 dark:bg-black">
+          {/* Nostr Login Form */}
+          <NostrLoginForm />
+
+          {/* Back to Public POS Link */}
+          <div className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-gray-50 dark:from-black to-transparent">
+            <div className="max-w-md mx-auto text-center">
+              <Link
+                href="/setuppwa"
+                className="inline-flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-amber-500 transition-colors"
+              >
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M10 19l-7-7m0 0l7-7m-7 7h18"
+                  />
+                </svg>
+                Back to Public POS
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </>
   )
 }
