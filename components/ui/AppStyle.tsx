@@ -49,7 +49,15 @@ export function SectionLabel({
   children: React.ReactNode
   className?: string
 }) {
-  return <div className={cx("text-bk-p3 text-bk-muted mb-2", className)}>{children}</div>
+  // A colour in className replaces the muted default (as in Row).
+  const hasColour = /\btext-bk-(accent|error|success|warning|text)\b/.test(
+    className || "",
+  )
+  return (
+    <div className={cx("text-bk-p3 mb-2", !hasColour && "text-bk-muted", className)}>
+      {children}
+    </div>
+  )
 }
 
 /** A selectable or navigable row inside a Card. Renders a <button> when onClick is set. */
@@ -371,6 +379,128 @@ export function Screen({
           <div className="max-w-md mx-auto w-full flex flex-col gap-1">{footer}</div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Accent spinner for loading states. */
+export function Spinner({ size = 32, className }: { size?: number; className?: string }) {
+  // Coloured by `currentColor`: accent unless className sets a text colour
+  // (pass "" to inherit, e.g. inside a PrimaryButton).
+  return (
+    <span
+      className={cx(
+        "inline-block shrink-0 animate-spin rounded-full border-[3px] border-current border-t-transparent",
+        className === undefined ? "text-bk-accent" : className,
+      )}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    />
+  )
+}
+
+/** Inline error message: error-tinted surface, 14px text. */
+export function ErrorBox({
+  children,
+  className,
+}: {
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      role="alert"
+      className={cx(
+        "rounded-xl px-[14px] py-3 text-bk-p3 text-bk-error bg-bk-surface border border-bk-error",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Selectable tile (paper format, method): surface fill, accent ring when selected. */
+export function SelectTile({
+  selected,
+  title,
+  subtitle,
+  trailing,
+  className,
+  ...rest
+}: {
+  selected: boolean
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  trailing?: React.ReactNode
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "title">) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      className={cx(
+        "w-full rounded-xl bg-bk-surface p-3 text-left flex items-center gap-2 transition-colors active:bg-bk-pressed disabled:opacity-40",
+        selected ? "ring-2 ring-bk-accent" : "ring-1 ring-transparent",
+        className,
+      )}
+      {...rest}
+    >
+      <span className="flex-1 min-w-0">
+        <span
+          className={cx(
+            "block text-bk-p2 font-bold truncate",
+            selected ? "text-bk-accent" : "text-bk-text",
+          )}
+        >
+          {title}
+        </span>
+        {subtitle && (
+          <span className="block text-bk-p4 text-bk-muted truncate">{subtitle}</span>
+        )}
+      </span>
+      {trailing}
+    </button>
+  )
+}
+
+/**
+ * Modal sheet: dimmed backdrop, panel rising from the bottom (centred on wide
+ * screens), scrollable body and the actions pinned at the panel's bottom.
+ */
+export function Sheet({
+  title,
+  children,
+  footer,
+  className,
+}: {
+  title?: React.ReactNode
+  children: React.ReactNode
+  footer?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center">
+      <div
+        className={cx(
+          "w-full max-w-md bg-bk-bg rounded-t-2xl sm:rounded-2xl max-h-[90dvh] flex flex-col ring-1 ring-bk-neutral",
+          className,
+        )}
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        {title && (
+          <h3 className="shrink-0 px-5 pt-5 pb-3 text-bk-h2 font-bold text-bk-text">
+            {title}
+          </h3>
+        )}
+        <div className={cx("flex-1 overflow-y-auto px-5", !title && "pt-5")}>
+          {children}
+        </div>
+        {footer && (
+          <div className="shrink-0 px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] flex flex-col gap-1">
+            {footer}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

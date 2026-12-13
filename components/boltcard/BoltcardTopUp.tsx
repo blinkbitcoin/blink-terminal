@@ -14,6 +14,24 @@ import { useState, useEffect, useCallback } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
 import { formatBitcoinAmount, BitcoinFormatPreference } from "../../lib/number-format"
+import {
+  Card,
+  ErrorBox,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  SecondaryButton,
+  SectionLabel,
+  Spinner,
+} from "../ui/AppStyle"
+import {
+  CaretDownIcon,
+  CheckCircleIcon,
+  CopyIcon,
+  InfoIcon,
+  QrCodeIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 import type { BoltcardRecord, TopUpQRData, FundResult } from "./useBoltcards"
 
@@ -90,7 +108,7 @@ export default function BoltcardTopUp({
   loading = false,
   bitcoinFormat = "sats",
 }: BoltcardTopUpProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const [sliderValue, setSliderValue] = useState<number>(card.balance || 0)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -214,6 +232,314 @@ export default function BoltcardTopUp({
     } catch (err: unknown) {
       console.error("Failed to copy:", err)
     }
+  }
+
+  // App style (Blink Dark / Blink Light). Rendered as two flex children of the
+  // details screen's column: a scrolling body and the pinned footer holding the
+  // update action.
+  if (isBlinkClassic) {
+    if (loading) {
+      return (
+        <div className="flex-1 overflow-y-auto px-5 pb-4">
+          <div className="max-w-md mx-auto w-full text-center py-8">
+            <Spinner size={24} className="text-bk-accent mx-auto" />
+            <p className="text-bk-p3 mt-2 text-bk-muted">Loading...</p>
+          </div>
+        </div>
+      )
+    }
+
+    const increasing = sliderValue > currentBalance
+    const sliderPercent = (sliderValue / maxSliderValue) * 100
+    const adjustClass =
+      "h-[30px] px-3 rounded-full bg-bk-bg text-bk-p3 font-bold inline-flex items-center justify-center active:bg-bk-pressed disabled:opacity-40 disabled:cursor-not-allowed"
+
+    return (
+      <>
+        <div className="flex-1 overflow-y-auto px-5 pb-4">
+          <div className="max-w-md mx-auto w-full space-y-5 pt-2">
+            {/* Current Balance Display */}
+            <div className="text-center py-2">
+              <p className="text-bk-p3 text-bk-muted">Current Card Balance</p>
+              <p className="text-bk-h1 font-bold text-bk-text mt-1">
+                {formatBalance(currentBalance, card.walletCurrency, bitcoinFormat)}
+              </p>
+              {getEquivalentDisplay(currentBalance) && (
+                <p className="text-bk-p4 mt-1 text-bk-muted">
+                  {getEquivalentDisplay(currentBalance)}
+                </p>
+              )}
+            </div>
+
+            {/* Underlying Wallet Balance */}
+            <div className="space-y-2">
+              <Card>
+                <Row
+                  title={
+                    <span className={isOverAllocated ? "text-bk-warning" : undefined}>
+                      Underlying {card.walletCurrency} Wallet
+                    </span>
+                  }
+                  trailing={
+                    <span
+                      className={`shrink-0 text-right text-bk-p3 font-bold ${isOverAllocated ? "text-bk-warning" : "text-bk-text"}`}
+                    >
+                      {formatBalance(walletBalance, card.walletCurrency, bitcoinFormat)}
+                    </span>
+                  }
+                />
+              </Card>
+              {isOverAllocated && (
+                <InfoBox icon={<WarningIcon size={20} className="text-bk-warning" />}>
+                  <span className="text-bk-warning">
+                    Card allocation exceeds wallet. Card can only spend available wallet
+                    funds.
+                  </span>
+                </InfoBox>
+              )}
+            </div>
+
+            {/* Balance Adjustment Section */}
+            <div>
+              <SectionLabel>Set Card Balance</SectionLabel>
+              <Card divided={false} className="py-4 space-y-4">
+                {/* Slider */}
+                <div>
+                  <input
+                    type="range"
+                    min="0"
+                    max={maxSliderValue}
+                    value={sliderValue}
+                    onChange={handleSliderChange}
+                    disabled={submitting || walletBalance === 0}
+                    className="w-full h-2 rounded-full appearance-none cursor-pointer accent-bk-accent disabled:opacity-40"
+                    style={{
+                      background: `linear-gradient(to right, var(--bk-accent) 0%, var(--bk-accent) ${sliderPercent}%, var(--bk-neutral) ${sliderPercent}%, var(--bk-neutral) 100%)`,
+                    }}
+                  />
+
+                  {/* Slider Labels */}
+                  <div className="flex justify-between mt-2">
+                    <span className="text-bk-p4 text-bk-muted">0</span>
+                    <span className="text-bk-p3 font-bold text-bk-accent">
+                      {formatBalance(sliderValue, card.walletCurrency, bitcoinFormat)}
+                    </span>
+                    <span className="text-bk-p4 text-bk-muted">
+                      {formatBalance(maxSliderValue, card.walletCurrency, bitcoinFormat)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quick Adjustment Buttons */}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleSetZero}
+                    disabled={submitting || sliderValue === 0}
+                    className={`${adjustClass} text-bk-text`}
+                  >
+                    Zero
+                  </button>
+
+                  {quickAdjustments.map((adj) => (
+                    <button
+                      key={adj.label}
+                      onClick={() => handleQuickAdjust(adj.amount)}
+                      disabled={
+                        submitting ||
+                        (adj.amount > 0 && sliderValue >= maxSliderValue) ||
+                        (adj.amount < 0 && sliderValue <= 0)
+                      }
+                      className={`${adjustClass} ${
+                        adj.amount < 0 ? "text-bk-error" : "text-bk-success"
+                      }`}
+                    >
+                      {adj.label}
+                    </button>
+                  ))}
+
+                  <button
+                    onClick={handleSetMax}
+                    disabled={submitting || sliderValue === walletBalance}
+                    className="h-[30px] px-3 rounded-full bg-bk-accent text-black text-bk-p3 font-bold inline-flex items-center justify-center active:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Max
+                  </button>
+                </div>
+
+                {/* Change Preview */}
+                {hasChanges && (
+                  <div className="flex justify-between items-baseline pt-3 border-t border-bk-neutral">
+                    <span
+                      className={`text-bk-p3 ${increasing ? "text-bk-success" : "text-bk-error"}`}
+                    >
+                      {increasing ? "Increasing by" : "Reducing by"}
+                    </span>
+                    <span
+                      className={`text-bk-p2 font-bold ${
+                        increasing ? "text-bk-success" : "text-bk-error"
+                      }`}
+                    >
+                      {increasing ? "+" : "-"}
+                      {formatBalance(
+                        Math.abs(sliderValue - currentBalance),
+                        card.walletCurrency,
+                        bitcoinFormat,
+                      )}
+                    </span>
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            {/* Warning for over-allocation */}
+            {sliderValue > walletBalance && (
+              <InfoBox icon={<WarningIcon size={20} className="text-bk-warning" />}>
+                <span className="text-bk-warning">
+                  Setting balance above wallet funds. Card will only be able to spend{" "}
+                  {formatBalance(walletBalance, card.walletCurrency, bitcoinFormat)}.
+                </span>
+              </InfoBox>
+            )}
+
+            {/* Error Message */}
+            {error && <ErrorBox>{error}</ErrorBox>}
+
+            {/* Success Message */}
+            {success && (
+              <div className="rounded-xl px-[14px] py-3 text-bk-p3 text-bk-success bg-bk-surface border border-bk-success flex items-center gap-2">
+                <CheckCircleIcon size={20} className="shrink-0" />
+                {success}
+              </div>
+            )}
+
+            {/* Collapsible LNURL Section */}
+            <Card>
+              <Row
+                icon={<QrCodeIcon size={24} />}
+                title="Top Up from External Wallet"
+                onClick={() => setShowLnurl(!showLnurl)}
+                trailing={
+                  <CaretDownIcon
+                    size={16}
+                    className={`shrink-0 text-bk-accent transition-transform ${
+                      showLnurl ? "rotate-180" : ""
+                    }`}
+                  />
+                }
+              />
+
+              {showLnurl && (
+                <div className="py-4 space-y-3">
+                  {topUpQR?.lnurl ? (
+                    <>
+                      <p className="text-bk-p3 text-center text-bk-muted">
+                        Scan with any Lightning wallet to add funds
+                      </p>
+
+                      <div className="flex justify-center">
+                        <div className="p-5 bg-white rounded-xl">
+                          <QRCodeSVG
+                            value={topUpQR.lnurl.toUpperCase()}
+                            size={180}
+                            level="M"
+                            includeMargin={false}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Copy button */}
+                      <SecondaryButton
+                        onClick={handleCopy}
+                        className={copied ? "!text-bk-success" : undefined}
+                      >
+                        {copied ? (
+                          <>
+                            <CheckCircleIcon size={20} />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon size={20} />
+                            Copy LNURL
+                          </>
+                        )}
+                      </SecondaryButton>
+
+                      {/* Instructions */}
+                      <InfoBox icon={<InfoIcon size={20} />} className="!bg-bk-bg">
+                        <strong>Note:</strong> External top-ups add real funds to your
+                        wallet. Card owners cannot top up their own cards via LNURL (use
+                        the slider above instead).
+                      </InfoBox>
+                    </>
+                  ) : (
+                    <div className="text-center py-4 text-bk-muted">
+                      <QrCodeIcon size={32} className="mx-auto mb-2" />
+                      <p className="text-bk-p3">LNURL top-up not available</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+
+            {/* Spending Limits Info */}
+            {(card.maxTxAmount || card.dailyLimit) && (
+              <div>
+                <SectionLabel>Spending Limits</SectionLabel>
+                <Card>
+                  {card.maxTxAmount && (
+                    <Row
+                      title="Max per transaction"
+                      value={formatBalance(
+                        card.maxTxAmount,
+                        card.walletCurrency,
+                        bitcoinFormat,
+                      )}
+                    />
+                  )}
+                  {card.dailyLimit && (
+                    <Row
+                      title="Daily remaining"
+                      value={formatBalance(
+                        Math.max(0, card.dailyLimit - (card.dailySpent || 0)),
+                        card.walletCurrency,
+                        bitcoinFormat,
+                      )}
+                    />
+                  )}
+                </Card>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Pinned footer: update action */}
+        <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+          <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+            <PrimaryButton
+              onClick={handleUpdateBalance}
+              disabled={!hasChanges || submitting}
+            >
+              {submitting ? (
+                <>
+                  <Spinner size={20} className="" />
+                  Updating...
+                </>
+              ) : hasChanges ? (
+                `Update to ${formatBalance(sliderValue, card.walletCurrency, bitcoinFormat)}`
+              ) : (
+                "No Changes"
+              )}
+            </PrimaryButton>
+
+            {/* Info Note */}
+            <p className="text-bk-p4 text-center mt-1 text-bk-muted">
+              Card balance is a spending limit. Funds stay in your wallet.
+            </p>
+          </div>
+        </div>
+      </>
+    )
   }
 
   if (loading) {
