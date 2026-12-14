@@ -64,7 +64,7 @@
 | **Database**   | PostgreSQL 13+                      |
 | **Cache**      | Redis 4.7                           |
 | **Real-time**  | WebSocket (Blink subscription)      |
-| **Lightning**  | bolt11, js-lnurl, Blink GraphQL API |
+| **Lightning**  | bolt11, Blink GraphQL API |
 | **Identity**   | Nostr (nostr-tools), JWT            |
 | **Encryption** | AES-256-GCM                         |
 | **PDF**        | @react-pdf/renderer                 |
