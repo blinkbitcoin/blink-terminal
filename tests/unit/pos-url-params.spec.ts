@@ -9,6 +9,7 @@
 
 import {
   MAX_MEMO_LEN,
+  DEFAULT_POS_DISPLAY,
   normalizePosAmountParam,
   normalizePosDisplayParam,
   normalizePosMemoParam,
@@ -148,9 +149,25 @@ describe("parsePosUrlParams", () => {
     }
   })
 
-  it("keeps a valid amount when display is invalid (fiat default)", () => {
+  it("keeps a valid amount when display is invalid, and pins display to USD", () => {
     expect(parsePosUrlParams({ amount: "5.25", display: "???" })).toStrictEqual({
+      display: "USD",
       amount: "5.25",
+    })
+  })
+
+  it("pins display to USD for an amount-only link", () => {
+    // Without display: "USD" the client would show and invoice the amount in
+    // the device's persisted currency (e.g. 10.01 sats instead of USD 10.01).
+    expect(parsePosUrlParams({ amount: "10.005" })).toStrictEqual({
+      display: DEFAULT_POS_DISPLAY,
+      amount: "10.01",
+    })
+  })
+
+  it("leaves display out when there is no amount to pin it for", () => {
+    expect(parsePosUrlParams({ memo: "coffee", display: "???" })).toStrictEqual({
+      memo: "coffee",
     })
   })
 

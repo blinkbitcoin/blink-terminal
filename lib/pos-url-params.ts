@@ -10,7 +10,8 @@
  * |----------|----------------------------------------------------------------|
  * | display  | Display currency code. Fiat codes (USD, EUR, …) or SAT/BTC.    |
  * | amount   | Number in the display currency's MAJOR units (whole sats when  |
- * |          | the display is bitcoin). Pre-filled but editable.              |
+ * |          | the display is bitcoin). Pre-filled but editable. Read as USD  |
+ * |          | when `display` is absent or invalid.                           |
  * | memo     | Lightning invoice memo (free text).                            |
  *
  * Pay uses `display=SAT` for sats; terminal's internal sats currency id is
@@ -26,7 +27,8 @@ import { isBitcoinCurrency } from "./currency-utils"
 /**
  * Each key is present only when the param was given and valid; absent keys are
  * omitted rather than `undefined`, so the object survives Next's prop
- * serialization.
+ * serialization. Whenever `amount` is present, `display` is too: an amount is
+ * only meaningful in the currency it was normalized for.
  */
 export interface PosUrlParams {
   /** Normalized display currency id (terminal-internal, e.g. "BTC" for sats). */
@@ -42,6 +44,13 @@ type RawQueryValue = string | string[] | undefined
 
 /** Fiat currency code shape (same as the native app's CURRENCY_RE). */
 const FIAT_CODE_RE = /^[A-Z]{2,8}$/
+
+/**
+ * Display currency an amount is read in when the link has no valid `display`
+ * (pay.blink.sv's default). Returned explicitly with the amount so the client
+ * does not substitute the device's persisted currency (e.g. sats) for it.
+ */
+export const DEFAULT_POS_DISPLAY = "USD"
 
 /** Matches the native app's MAX_MEMO_LEN so links behave identically on both. */
 export const MAX_MEMO_LEN = 200
@@ -101,17 +110,26 @@ export const normalizePosMemoParam = (raw: RawQueryValue): string | undefined =>
 /**
  * Parse the public POS query params from Next's `context.query`. Absent or
  * invalid params are omitted (not set to undefined) so the UI keeps its
- * defaults (USD, empty amount, no memo), and the result stays JSON-serializable:
- * `getServerSideProps` returns it as a prop, and Next refuses to serialize
- * `undefined` values.
+ * defaults (the device's last display currency, empty amount, no memo), and the
+ * result stays JSON-serializable: `getServerSideProps` returns it as a prop, and
+ * Next refuses to serialize `undefined` values.
+ *
+ * An amount without a valid `display` is read as DEFAULT_POS_DISPLAY (USD), and
+ * that display is returned with it, so the amount and the currency it is
+ * invoiced in always come from the same decision.
  */
 export const parsePosUrlParams = (query: {
   display?: RawQueryValue
   amount?: RawQueryValue
   memo?: RawQueryValue
 }): PosUrlParams => {
-  const display = normalizePosDisplayParam(query.display)
-  const amount = normalizePosAmountParam(query.amount, display)
+  const parsedDisplay = normalizePosDisplayParam(query.display)
+  const amount = normalizePosAmountParam(
+    query.amount,
+    parsedDisplay ?? DEFAULT_POS_DISPLAY,
+  )
+  const display =
+    parsedDisplay ?? (amount !== undefined ? DEFAULT_POS_DISPLAY : undefined)
   const memo = normalizePosMemoParam(query.memo)
   return {
     ...(display !== undefined && { display }),
