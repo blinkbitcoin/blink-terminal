@@ -11,6 +11,7 @@
 import { renderHook, act } from "@testing-library/react"
 
 import { usePublicPOSSettings } from "../../../lib/hooks/usePublicPOSSettings"
+import { parsePosUrlParams } from "../../../lib/pos-url-params"
 
 const KEY = "publicpos-display-currency"
 
@@ -89,5 +90,30 @@ describe("usePublicPOSSettings display currency", () => {
     // A later visit without a param restores the persisted value.
     const { result } = renderHook(() => usePublicPOSSettings())
     expect(result.current.displayCurrency).toBe("EUR")
+  })
+
+  // Parser + hook together, as PublicPOSDashboard wires them: the amount a link
+  // pre-fills must be shown and invoiced in the currency it was normalized for,
+  // not in whatever currency this device used last.
+  describe("with parsed URL params and a persisted sats display", () => {
+    beforeEach(() => {
+      mockLocalStorage[KEY] = "BTC"
+    })
+
+    it.each([
+      ["amount-only", { amount: "10.005" }],
+      ["invalid display", { amount: "10.005", display: "???" }],
+    ])("shows a %s link's amount in USD, not sats", (_label, query) => {
+      const urlParams = parsePosUrlParams(query)
+      const { result } = renderHook(() => usePublicPOSSettings(urlParams.display))
+      expect(urlParams.amount).toBe("10.01")
+      expect(result.current.displayCurrency).toBe("USD")
+    })
+
+    it("keeps the persisted sats display for a link without an amount", () => {
+      const urlParams = parsePosUrlParams({ memo: "coffee" })
+      const { result } = renderHook(() => usePublicPOSSettings(urlParams.display))
+      expect(result.current.displayCurrency).toBe("BTC")
+    })
   })
 })
