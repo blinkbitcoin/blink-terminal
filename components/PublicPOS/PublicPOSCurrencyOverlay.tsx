@@ -4,6 +4,9 @@
  * Full currency list with search, popular/favorites, and selection
  */
 
+import { useTheme } from "../../lib/hooks/useTheme"
+import CurrencyListScreen from "../ui/CurrencyListScreen"
+
 interface CurrencyItem {
   id: string
   baseId?: string
@@ -50,6 +53,25 @@ export default function PublicPOSCurrencyOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: PublicPOSCurrencyOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+  if (isBlinkClassic) {
+    return (
+      <CurrencyListScreen
+        onClose={onClose}
+        displayCurrency={displayCurrency}
+        onSelect={setDisplayCurrency}
+        currencyFilter={currencyFilter}
+        setCurrencyFilter={setCurrencyFilter}
+        currencyFilterDebounced={currencyFilterDebounced}
+        currenciesLoading={currenciesLoading}
+        getAllCurrencies={getAllCurrencies}
+        isPopularCurrency={isPopularCurrency}
+        addToPopular={addToPopular}
+        removeFromPopular={removeFromPopular}
+      />
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

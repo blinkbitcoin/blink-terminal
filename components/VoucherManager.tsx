@@ -26,6 +26,24 @@ import {
 } from "../lib/voucher-pages"
 
 import { ExpiryBadge, formatExpiryDate } from "./ExpirySelector"
+import {
+  Card,
+  ErrorBox,
+  Pill,
+  PrimaryButton,
+  Row,
+  SecondaryButton,
+  Sheet,
+  Spinner,
+  StatusPill,
+} from "./ui/AppStyle"
+import {
+  ArrowsCounterClockwiseIcon,
+  CloseIcon,
+  DownloadIcon,
+  VoucherIcon,
+  WarningIcon,
+} from "./ui/icons"
 
 // =============================================================================
 // Types
@@ -120,7 +138,7 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
       displayCurrency: _displayCurrency,
       currencies,
       darkMode: _darkMode,
-      theme: _theme,
+      theme,
       cycleTheme: _cycleTheme,
       soundEnabled: _soundEnabled,
       onInternalTransition,
@@ -766,17 +784,17 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
                 )}
               </div>
 
-              {selectedVoucher.commissionPercent &&
-                selectedVoucher.commissionPercent > 0 && (
-                  <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                    <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-                      Commission
-                    </div>
-                    <div className="text-lg font-medium text-gray-900 dark:text-gray-100">
-                      {selectedVoucher.commissionPercent}%
-                    </div>
+              {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+              {(selectedVoucher.commissionPercent ?? 0) > 0 && (
+                <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+                  <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                    Commission
                   </div>
-                )}
+                  <div className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                    {selectedVoucher.commissionPercent}%
+                  </div>
+                </div>
+              )}
 
               <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
@@ -926,6 +944,414 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
               </div>
             </div>
           </div>
+        </div>
+      )
+    }
+
+    // ─── App style (Blink themes) ─────────────────────────────────────
+    // Same data, filters, paging and actions as below; only the presentation
+    // differs (Figma "Voucher Manager").
+    const isBlinkClassic =
+      theme === "blink-classic-dark" || theme === "blink-classic-light"
+
+    const getStatusTone = (
+      voucher: VoucherData,
+    ): "accent" | "success" | "error" | "muted" | "warning" => {
+      if (isRedeemedStatus(voucher.status)) return "success"
+      if (voucher.status === "CANCELLED") return "error"
+      if (voucher.status === "EXPIRED") return "muted"
+      if (voucher.timeRemaining && voucher.timeRemaining < 60 * 60 * 1000) return "error"
+      return "accent"
+    }
+
+    const voucherAmountLabel = (voucher: VoucherData): string =>
+      voucher.walletCurrency === "USD" && voucher.usdAmountCents
+        ? `$${(voucher.usdAmountCents / 100).toFixed(2)}`
+        : `${voucher.amount.toLocaleString()} sats`
+
+    const renderVoucherDetailApp = () => {
+      if (!selectedVoucher) return null
+
+      const canCancel = selectedVoucher.status === "ACTIVE"
+      const canReissue = selectedVoucher.status === "ACTIVE"
+
+      // Build LNURL for the hidden QR code
+      const protocol = typeof window !== "undefined" ? window.location.protocol : "https:"
+      const host = typeof window !== "undefined" ? window.location.host : ""
+      const lnurlUrl = `${protocol}//${host}/api/voucher/lnurl/${selectedVoucher.id}/${selectedVoucher.amount}`
+      let lnurl = ""
+      try {
+        lnurl = encodeLnurl(lnurlUrl)
+      } catch (e) {
+        console.error("Failed to encode LNURL for reissue:", e)
+      }
+
+      const isUsd = selectedVoucher.walletCurrency === "USD"
+      const expiringSoon =
+        selectedVoucher.status === "ACTIVE" &&
+        !!selectedVoucher.timeRemaining &&
+        selectedVoucher.timeRemaining < 24 * 60 * 60 * 1000
+
+      return (
+        <Sheet
+          title={
+            <span className="flex items-start gap-3">
+              <span className="flex-1 min-w-0">
+                <span className="block text-bk-p3 font-normal text-bk-muted font-mono">
+                  {selectedVoucher.shortId}
+                </span>
+                <span className="block mt-1">
+                  <StatusPill tone={getStatusTone(selectedVoucher)}>
+                    {selectedVoucher.status}
+                  </StatusPill>
+                </span>
+              </span>
+              <button
+                onClick={() => setSelectedVoucher(null)}
+                className="-mr-2 p-2 rounded-full text-bk-text active:bg-bk-pressed"
+              >
+                <CloseIcon size={20} />
+                <span className="sr-only">Close</span>
+              </button>
+            </span>
+          }
+          footer={
+            canReissue || canCancel ? (
+              <>
+                {/* Reissue - for active vouchers (needs the disabled voucher PDF route) */}
+                {canReissue && isVoucherPdfEnabled() && (
+                  <PrimaryButton
+                    onClick={() => reissueVoucher(selectedVoucher)}
+                    disabled={reissuing}
+                  >
+                    {reissuing ? (
+                      <>
+                        <Spinner size={20} className="" />
+                        Generating PDF...
+                      </>
+                    ) : (
+                      <>
+                        <DownloadIcon size={20} />
+                        Reissue PDF (with LNURL)
+                      </>
+                    )}
+                  </PrimaryButton>
+                )}
+                {canCancel && (
+                  <button
+                    onClick={() => cancelVoucher(selectedVoucher.id)}
+                    disabled={cancelling}
+                    className="w-full h-[50px] rounded-full bg-bk-error text-white text-bk-button font-bold flex items-center justify-center gap-2 active:opacity-80 disabled:opacity-40"
+                  >
+                    {cancelling ? (
+                      <>
+                        <Spinner size={20} className="" />
+                        Cancelling...
+                      </>
+                    ) : (
+                      <>
+                        <CloseIcon size={20} />
+                        Cancel Voucher
+                      </>
+                    )}
+                  </button>
+                )}
+              </>
+            ) : undefined
+          }
+        >
+          <Card className="mb-4">
+            <Row
+              title="Voucher Type"
+              value={
+                <span
+                  className={`font-bold ${isUsd ? "text-bk-success" : "text-bk-accent"}`}
+                >
+                  {isUsd ? "Dollar Voucher" : "Bitcoin Voucher"}
+                </span>
+              }
+            />
+            <Row
+              title="Amount"
+              value={
+                <span className="block text-right">
+                  <span className="block font-bold text-bk-text">
+                    {isUsd && selectedVoucher.usdAmountCents
+                      ? `$${(selectedVoucher.usdAmountCents / 100).toFixed(2)}`
+                      : `${selectedVoucher.amount.toLocaleString()} sats`}
+                  </span>
+                  {selectedVoucher.displayAmount &&
+                    selectedVoucher.displayCurrency &&
+                    !(
+                      isUsd &&
+                      selectedVoucher.usdAmountCents &&
+                      selectedVoucher.displayCurrency === "USD"
+                    ) && (
+                      <span className="block text-bk-p4">
+                        {formatCurrency(
+                          selectedVoucher.displayAmount,
+                          selectedVoucher.displayCurrency,
+                          currencies,
+                        )}
+                      </span>
+                    )}
+                </span>
+              }
+            />
+            {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+            {(selectedVoucher.commissionPercent ?? 0) > 0 && (
+              <Row title="Commission" value={`${selectedVoucher.commissionPercent}%`} />
+            )}
+            <Row
+              title="Created"
+              value={new Date(selectedVoucher.createdAt).toLocaleString()}
+            />
+            {selectedVoucher.expiresAt && (
+              <Row
+                title={selectedVoucher.status === "ACTIVE" ? "Expires" : "Expired"}
+                titleClassName={expiringSoon ? "text-bk-warning" : undefined}
+                value={formatExpiryDate(selectedVoucher.expiresAt)}
+                trailing={
+                  selectedVoucher.status === "ACTIVE" && selectedVoucher.timeRemaining ? (
+                    <ExpiryBadge
+                      expiresAt={selectedVoucher.expiresAt}
+                      status={selectedVoucher.status}
+                      compact
+                    />
+                  ) : null
+                }
+              />
+            )}
+            {selectedVoucher.claimedAt && (
+              <Row
+                title="Claimed"
+                titleClassName="text-bk-success"
+                value={new Date(selectedVoucher.claimedAt).toLocaleString()}
+              />
+            )}
+            {selectedVoucher.cancelledAt && (
+              <Row
+                title="Cancelled"
+                titleClassName="text-bk-muted"
+                value={new Date(selectedVoucher.cancelledAt).toLocaleString()}
+              />
+            )}
+            <div className="py-[14px]">
+              <div className="text-bk-p2 text-bk-text">Voucher ID</div>
+              <div className="text-bk-p4 text-bk-muted font-mono break-all">
+                {selectedVoucher.id}
+              </div>
+            </div>
+          </Card>
+
+          {/* Hidden QR code for reissue PDF generation */}
+          {canReissue && lnurl && (
+            <div ref={qrRef} className="hidden">
+              <QRCode value={lnurl} size={256} bgColor="#ffffff" fgColor="#000000" />
+            </div>
+          )}
+        </Sheet>
+      )
+    }
+
+    if (isBlinkClassic) {
+      const statTile = (value: number, label: string, valueClass: string) => (
+        <div className="bg-bk-surface rounded-xl py-2.5 text-center">
+          <div className={`text-bk-h2 font-bold ${valueClass}`}>{value}</div>
+          <div className="text-bk-p4 text-bk-muted">{label}</div>
+        </div>
+      )
+      const statusTabs: Array<{ id: StatusFilter; label: string }> = [
+        { id: "all", label: "All" },
+        { id: "active", label: "Active" },
+        { id: "expiring", label: "Expiring" },
+        { id: "claimed", label: "Claimed" },
+        { id: "cancelled", label: "Cancelled" },
+        { id: "expired", label: "Expired" },
+      ]
+
+      return (
+        <div
+          className="h-full flex flex-col bg-bk-bg"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <div className="flex-1 overflow-y-auto px-4 pb-4">
+            {/* Title */}
+            <div className="flex items-baseline gap-2 pt-1 mb-3">
+              <h2 className="text-bk-h1 font-bold text-bk-text">Voucher Manager</h2>
+              <span className="text-bk-p3 text-bk-muted">
+                {stats.total} total voucher{stats.total !== 1 ? "s" : ""}
+              </span>
+            </div>
+
+            {/* Expiring Soon Banner */}
+            {stats.expiringSoon > 0 && (
+              <div className="mb-3 rounded-xl border border-bk-accent bg-bk-surface px-[14px] py-2.5 flex items-center gap-3">
+                <WarningIcon size={20} className="shrink-0 text-bk-text" />
+                <span className="flex-1 text-bk-p3 text-bk-text">
+                  {stats.expiringSoon} voucher{stats.expiringSoon !== 1 ? "s" : ""}{" "}
+                  expiring within 24 hours
+                </span>
+                <button
+                  onClick={() => setFilter("expiring")}
+                  className="shrink-0 h-[30px] px-4 rounded-full bg-bk-accent text-black text-bk-p3 font-bold active:opacity-80"
+                >
+                  View
+                </button>
+              </div>
+            )}
+
+            {/* Stats Row */}
+            <div className="grid grid-cols-4 gap-2 mb-3">
+              {statTile(stats.active, "Active", "text-bk-accent")}
+              {statTile(stats.claimed, "Claimed", "text-bk-success")}
+              {statTile(stats.cancelled, "Cancelled", "text-bk-error")}
+              {statTile(stats.expired, "Expired", "text-bk-text")}
+            </div>
+
+            {/* Currency Filter Row */}
+            <div className="flex flex-wrap gap-2 mb-2">
+              {[
+                { id: "all" as CurrencyFilterType, label: "All" },
+                { id: "BTC" as CurrencyFilterType, label: "Bitcoin" },
+                { id: "USD" as CurrencyFilterType, label: "Dollar" },
+              ].map((tab) => (
+                <Pill
+                  key={tab.id}
+                  active={currencyFilter === tab.id}
+                  onClick={() => {
+                    if (onInternalTransition) onInternalTransition()
+                    setCurrencyFilter(tab.id)
+                  }}
+                >
+                  {tab.label}
+                </Pill>
+              ))}
+            </div>
+
+            {/* Status Filter Row */}
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              {statusTabs.map((tab) => (
+                <Pill
+                  key={tab.id}
+                  active={filter === tab.id}
+                  onClick={() => {
+                    if (onInternalTransition) onInternalTransition()
+                    setFilter(tab.id)
+                  }}
+                >
+                  {tab.label}
+                  {tab.id === "expiring" && stats.expiringSoon > 0 && (
+                    <span className="ml-1">({stats.expiringSoon})</span>
+                  )}
+                </Pill>
+              ))}
+              {/* Refresh button */}
+              <button
+                onClick={() => {
+                  if (onInternalTransition) onInternalTransition()
+                  fetchVouchers()
+                }}
+                className="w-[30px] h-[30px] rounded-full bg-bk-surface text-bk-text flex items-center justify-center active:bg-bk-pressed"
+                title="Refresh"
+              >
+                <ArrowsCounterClockwiseIcon
+                  size={16}
+                  className={loading ? "animate-spin" : undefined}
+                />
+              </button>
+            </div>
+
+            {error && <ErrorBox className="mb-3">{error}</ErrorBox>}
+
+            {loading && vouchers.length === 0 ? (
+              <div className="flex items-center justify-center h-40">
+                <Spinner />
+              </div>
+            ) : sortedVouchers.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-40 text-bk-muted text-center">
+                <VoucherIcon size={40} className="mb-2 opacity-60" />
+                <div className="text-bk-p2 text-bk-text">
+                  {filter === "all" ? "No vouchers yet" : `No ${filter} vouchers`}
+                </div>
+                <div className="text-bk-p4 mt-1">
+                  Create vouchers from the Voucher or Multi-Voucher screens
+                </div>
+              </div>
+            ) : (
+              <Card>
+                {sortedVouchers.map((voucher) => (
+                  <button
+                    key={voucher.id}
+                    onClick={() => {
+                      if (onInternalTransition) onInternalTransition()
+                      setSelectedVoucher(voucher)
+                    }}
+                    className="w-full flex items-center gap-3 py-[14px] text-left active:bg-bk-pressed"
+                  >
+                    <VoucherIcon size={20} className="shrink-0 text-bk-accent" />
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center gap-2">
+                        <span className="text-bk-p2 font-bold text-bk-text truncate">
+                          {voucherAmountLabel(voucher)}
+                        </span>
+                        {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+                        {(voucher.commissionPercent ?? 0) > 0 && (
+                          <span className="text-bk-p4 text-bk-muted">
+                            +{voucher.commissionPercent}%
+                          </span>
+                        )}
+                        {/* Currency indicator badge */}
+                        <span
+                          className={`text-bk-p4 font-bold ${
+                            voucher.walletCurrency === "USD"
+                              ? "text-bk-success"
+                              : "text-bk-accent"
+                          }`}
+                        >
+                          {voucher.walletCurrency === "USD" ? "$" : "₿"}
+                        </span>
+                      </span>
+                      <span className="block text-bk-p4 text-bk-muted font-mono">
+                        {voucher.shortId}
+                      </span>
+                    </span>
+                    <span className="shrink-0 flex flex-col items-end gap-1">
+                      <StatusPill tone={getStatusTone(voucher)}>
+                        {voucher.status}
+                      </StatusPill>
+                      <span className="text-bk-p4 text-bk-muted">
+                        {voucher.status === "ACTIVE" && voucher.timeRemaining
+                          ? formatTimeRemaining(voucher.timeRemaining)
+                          : isRedeemedStatus(voucher.status) && voucher.claimedAt
+                            ? formatDate(voucher.claimedAt)
+                            : formatDate(voucher.createdAt)}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </Card>
+            )}
+
+            {/* Older pages (blink-wip#1617). Filters apply to loaded vouchers;
+                tab counts come from the full stats. */}
+            {list.nextCursor && !(loading && vouchers.length === 0) && (
+              <div className="pt-3 text-center">
+                {(filter !== "all" || currencyFilter !== "all") && (
+                  <div className="mb-1 text-bk-p4 text-bk-muted">
+                    Showing matches among loaded vouchers. Older vouchers are not loaded
+                    yet.
+                  </div>
+                )}
+                <SecondaryButton type="button" onClick={loadMore} disabled={loadingMore}>
+                  {loadingMore ? "Loading…" : "Load older vouchers"}
+                </SecondaryButton>
+              </div>
+            )}
+          </div>
+
+          {/* Voucher Detail Modal */}
+          {renderVoucherDetailApp()}
         </div>
       )
     }
@@ -1179,7 +1605,8 @@ const VoucherManager = forwardRef<VoucherManagerRef, VoucherManagerProps>(
                               ? `$${(voucher.usdAmountCents / 100).toFixed(2)}`
                               : `${voucher.amount.toLocaleString()} sats`}
                           </span>
-                          {voucher.commissionPercent && voucher.commissionPercent > 0 && (
+                          {/* Explicit > 0: a bare `0 &&` would render a stray "0". */}
+                          {(voucher.commissionPercent ?? 0) > 0 && (
                             <span className="text-xs text-gray-500 dark:text-gray-400">
                               +{voucher.commissionPercent}%
                             </span>

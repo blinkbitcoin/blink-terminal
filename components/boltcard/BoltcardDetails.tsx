@@ -18,6 +18,34 @@ import {
   formatBitcoinAmount,
   type BitcoinFormatPreference,
 } from "../../lib/number-format"
+import {
+  Card,
+  ErrorBox,
+  InfoBox,
+  Pill,
+  PillBar,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+  SectionLabel,
+  Sheet,
+  Spinner,
+  StatusPill,
+} from "../ui/AppStyle"
+import {
+  ArrowsCounterClockwiseIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  CopyIcon,
+  DocumentIcon,
+  InfoIcon,
+  KeyIcon,
+  LockIcon,
+  NfcIcon,
+  PlusIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 import BoltcardTopUp from "./BoltcardTopUp"
 import {
@@ -173,7 +201,7 @@ export default function BoltcardDetails({
   exchangeRate = null,
   bitcoinFormat = "sats",
 }: BoltcardDetailsProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const [activeTab, setActiveTab] = useState<TabValue>(Tabs.DETAILS)
   const [loading, setLoading] = useState(false)
   const [transactions, setTransactions] = useState<BoltcardTransaction[]>([])
@@ -820,6 +848,665 @@ export default function BoltcardDetails({
           </div>
         </div>
       </div>
+    )
+  }
+
+  // ==========================================================================
+  // App style (Blink Dark / Blink Light)
+  // ==========================================================================
+
+  const appStatusTone: "success" | "warning" | "error" | "muted" =
+    card.status === CardStatus.ACTIVE
+      ? "success"
+      : card.status === CardStatus.PENDING
+        ? "warning"
+        : card.status === CardStatus.DISABLED
+          ? "error"
+          : "muted"
+
+  /** Transaction colour in bk tokens (mirrors getTransactionTypeInfo's colours) */
+  const appTxColor = (type: string): string => {
+    switch (type) {
+      case "topup":
+      case "refund":
+        return "text-bk-success"
+      case "withdraw":
+        return "text-bk-error"
+      case "adjust":
+        return "text-bk-accent"
+      default:
+        return "text-bk-muted"
+    }
+  }
+
+  /** Right-aligned value for a label/value Row (wraps instead of truncating) */
+  const appValue = (value: React.ReactNode, className = "text-bk-muted") => (
+    <span
+      className={`shrink-0 max-w-[65%] text-right text-bk-p3 break-words ${className}`}
+    >
+      {value}
+    </span>
+  )
+
+  const appInputClass =
+    "w-full h-[48px] px-[14px] rounded-xl bg-bk-bg border border-bk-neutral text-bk-p2 text-bk-text placeholder:text-bk-muted focus:outline-none focus:border-bk-accent"
+
+  /**
+   * Render reset sheet with wipe keys (app style)
+   */
+  const renderAppResetSheet = () => {
+    if (!showResetModal) return null
+
+    const wipeJsonString = wipeKeys?.wipeJson ? JSON.stringify(wipeKeys.wipeJson) : null
+    const canRevealKeys = !!wipeKeys && !wipeKeysLoading && !keysRevealed
+
+    return (
+      <Sheet
+        title={
+          <span className="flex items-center gap-3">
+            <span className="flex-1 min-w-0">Reset Card</span>
+            <button
+              onClick={() => setShowResetModal(false)}
+              className="-mr-2 p-2 rounded-full text-bk-text active:bg-bk-pressed"
+            >
+              <CloseIcon size={20} />
+            </button>
+          </span>
+        }
+        footer={
+          <>
+            {canRevealKeys && (
+              <PrimaryButton
+                onClick={() => setKeysRevealed(true)}
+                className="!bg-bk-warning !text-black"
+              >
+                I Understand, Show Keys
+              </PrimaryButton>
+            )}
+            {/* Done button - just closes the modal */}
+            {keysRevealed ? (
+              <PrimaryButton onClick={() => setShowResetModal(false)}>
+                I&apos;ve Reset My Card
+              </PrimaryButton>
+            ) : (
+              <SecondaryButton onClick={() => setShowResetModal(false)}>
+                Close
+              </SecondaryButton>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4 pb-2">
+          {/* Loading state */}
+          {wipeKeysLoading && (
+            <div className="text-center py-8">
+              <Spinner size={32} />
+              <p className="text-bk-p3 text-bk-muted mt-3">Loading wipe keys...</p>
+            </div>
+          )}
+
+          {/* Error state */}
+          {wipeKeysError && (
+            <ErrorBox>
+              <h5 className="font-bold mb-1">Failed to load wipe keys</h5>
+              <p className="text-bk-p4">{wipeKeysError}</p>
+            </ErrorBox>
+          )}
+
+          {/* Success state with keys */}
+          {wipeKeys && !wipeKeysLoading && (
+            <>
+              {/* Security warning (must acknowledge before revealing keys) */}
+              {!keysRevealed ? (
+                <div className="rounded-xl p-[14px] bg-bk-surface border border-bk-warning">
+                  <h5 className="text-bk-p2 font-bold mb-2 flex items-center gap-2 text-bk-warning">
+                    <WarningIcon size={20} />
+                    Security Warning
+                  </h5>
+                  <p className="text-bk-p3 mb-3 text-bk-text-2">
+                    The keys you are about to view are sensitive cryptographic secrets.
+                    <strong className="text-bk-text">
+                      {" "}
+                      Anyone with access to these keys can reset your card.
+                    </strong>
+                  </p>
+                  <ul className="text-bk-p3 space-y-1 list-disc list-inside text-bk-text-2">
+                    <li>Do not share these keys with anyone</li>
+                    <li>Do not screenshot or save them insecurely</li>
+                    <li>Close this window after you&apos;re done</li>
+                  </ul>
+                </div>
+              ) : (
+                <>
+                  {/* Card info */}
+                  <Card>
+                    <Row
+                      title="Card UID"
+                      trailing={appValue(
+                        wipeKeys.card?.uid?.toUpperCase() || "Unknown",
+                        "font-mono text-bk-text",
+                      )}
+                    />
+                    <Row
+                      title="Key Version"
+                      trailing={appValue(wipeKeys.card?.version || 1, "text-bk-text")}
+                    />
+                  </Card>
+
+                  {/* Wipe JSON QR Code */}
+                  {wipeJsonString && (
+                    <div>
+                      <p className="text-bk-p3 text-center mb-3 text-bk-muted">
+                        Scan with NFC Programmer app (Reset screen)
+                      </p>
+                      <div className="flex justify-center mb-1">
+                        <div className="p-5 bg-white rounded-xl">
+                          <QRCodeSVG
+                            value={wipeJsonString}
+                            size={180}
+                            level="M"
+                            includeMargin={false}
+                          />
+                        </div>
+                      </div>
+                      <SecondaryButton
+                        onClick={handleCopyWipeJson}
+                        className={
+                          copiedKey === "wipeJson" ? "!text-bk-success" : undefined
+                        }
+                      >
+                        {copiedKey === "wipeJson" ? (
+                          <>
+                            <CheckCircleIcon size={20} />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon size={20} />
+                            Copy Wipe JSON
+                          </>
+                        )}
+                      </SecondaryButton>
+                    </div>
+                  )}
+
+                  {/* Individual keys with copy buttons */}
+                  <div>
+                    <SectionLabel>Individual Keys (for manual entry)</SectionLabel>
+                    <Card>
+                      {wipeKeys.keys &&
+                        Object.entries(wipeKeys.keys).map(([keyName, keyValue]) => (
+                          <button
+                            key={keyName}
+                            onClick={() => handleCopyKey(keyName, keyValue)}
+                            className="w-full flex items-center gap-3 min-h-[52px] py-3 text-left transition-colors active:bg-bk-pressed"
+                          >
+                            <span
+                              className={`shrink-0 text-bk-p3 font-bold ${
+                                copiedKey === keyName
+                                  ? "text-bk-success"
+                                  : "text-bk-accent"
+                              }`}
+                            >
+                              {keyName.toUpperCase()}
+                            </span>
+                            <span
+                              className={`flex-1 min-w-0 text-right font-mono text-bk-p4 break-all ${
+                                copiedKey === keyName
+                                  ? "text-bk-success"
+                                  : "text-bk-text-2"
+                              }`}
+                            >
+                              {copiedKey === keyName ? "Copied!" : keyValue}
+                            </span>
+                          </button>
+                        ))}
+                    </Card>
+                  </div>
+
+                  {/* Instructions */}
+                  <div>
+                    <SectionLabel>How to Reset:</SectionLabel>
+                    <Card divided={false} className="py-3">
+                      <ol className="text-bk-p3 space-y-1 list-decimal list-inside text-bk-text-2">
+                        <li>Open the Bolt Card NFC Programmer app</li>
+                        <li>Go to the &quot;Reset&quot; screen</li>
+                        <li>Scan the QR code above, OR enter keys manually</li>
+                        <li>Tap your card on your phone when prompted</li>
+                        <li>Wait for reset to complete</li>
+                      </ol>
+                    </Card>
+                  </div>
+
+                  {/* App download links */}
+                  <InfoBox icon={<InfoIcon size={20} />}>
+                    <p className="text-bk-p3 mb-2">Need the NFC Programmer app?</p>
+                    <div className="flex gap-2">
+                      <a
+                        href="https://play.google.com/store/apps/details?id=com.lightningnfcapp"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 h-[30px] rounded-full bg-bk-accent text-black text-bk-p3 font-bold inline-flex items-center justify-center active:opacity-80"
+                      >
+                        Google Play
+                      </a>
+                      <a
+                        href="https://apps.apple.com/app/boltcard-nfc-programmer/id6450968873"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 h-[30px] rounded-full bg-bk-accent text-black text-bk-p3 font-bold inline-flex items-center justify-center active:opacity-80"
+                      >
+                        App Store
+                      </a>
+                    </div>
+                  </InfoBox>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </Sheet>
+    )
+  }
+
+  /**
+   * Details tab (app style)
+   */
+  const renderAppDetailsTab = () => {
+    const overAllocated = walletBalance < (card.balance || 0)
+    const isFrozen = card.status === CardStatus.DISABLED
+    const isActive = card.status === CardStatus.ACTIVE
+    const hasQuickActions = isActive || isFrozen || !!card.dailyLimit
+
+    return (
+      <div className="space-y-5">
+        {/* Balance */}
+        <div className="text-center pt-2 pb-1">
+          <div className="flex justify-center mb-3 text-bk-accent">
+            <NfcIcon size={32} />
+          </div>
+          <p className="text-bk-p3 text-bk-muted">Balance</p>
+          <p className="text-[32px] leading-[40px] font-bold text-bk-text mt-1">
+            {formatBalance(card.balance || 0, card.walletCurrency, bitcoinFormat)}
+          </p>
+          {/* Status */}
+          <div className="mt-2">
+            <StatusPill tone={appStatusTone}>
+              {card.status.charAt(0).toUpperCase() + card.status.slice(1)}
+            </StatusPill>
+          </div>
+        </div>
+
+        {/* Underlying Wallet Balance */}
+        {walletBalance !== undefined && (
+          <div className="space-y-2">
+            <Card>
+              <Row
+                title={
+                  <span className={overAllocated ? "text-bk-warning" : undefined}>
+                    Underlying {card.walletCurrency} Wallet
+                  </span>
+                }
+                trailing={appValue(
+                  formatBalance(walletBalance, card.walletCurrency, bitcoinFormat),
+                  `font-bold ${overAllocated ? "text-bk-warning" : "text-bk-text"}`,
+                )}
+              />
+            </Card>
+            {overAllocated && (
+              <InfoBox icon={<WarningIcon size={20} className="text-bk-warning" />}>
+                <span className="text-bk-warning">
+                  Card allocation exceeds wallet funds. Card can only spend available
+                  wallet funds.
+                </span>
+              </InfoBox>
+            )}
+          </div>
+        )}
+
+        {/* Card Info */}
+        <Card>
+          {/* Only show cardUid if available, otherwise show cardIdHash */}
+          {card.cardUid ? (
+            <Row
+              title="Card UID"
+              trailing={appValue(card.cardUid.toUpperCase(), "font-mono text-bk-text")}
+            />
+          ) : (
+            card.cardIdHash && (
+              <Row
+                title="Card ID"
+                trailing={appValue(
+                  `${card.cardIdHash.slice(0, 12)}...`,
+                  "font-mono text-bk-text",
+                )}
+              />
+            )
+          )}
+          <Row
+            title="Currency"
+            trailing={appValue(card.walletCurrency, "text-bk-text")}
+          />
+          {!!card.maxTxAmount && (
+            <Row
+              title="Max per tx"
+              trailing={appValue(
+                formatBalance(card.maxTxAmount, card.walletCurrency, bitcoinFormat),
+                "font-bold text-bk-text",
+              )}
+            />
+          )}
+          {!!card.dailyLimit && (
+            <Row
+              title="Daily limit"
+              trailing={appValue(
+                `${formatBalance(card.dailySpent || 0, card.walletCurrency, bitcoinFormat)} / ${formatBalance(card.dailyLimit, card.walletCurrency, bitcoinFormat)}`,
+                "font-bold text-bk-text",
+              )}
+            />
+          )}
+          <Row title="Created" trailing={appValue(formatDate(card.createdAt))} />
+          <Row title="Last used" trailing={appValue(formatDate(card.lastUsedAt))} />
+        </Card>
+
+        {/* Quick Actions */}
+        {hasQuickActions && (
+          <Card>
+            {isActive && (
+              <Row
+                icon={<LockIcon size={24} className="text-bk-error" />}
+                title="Disable Card"
+                titleClassName="text-bk-error font-bold"
+                onClick={() => onDisable(card.id)}
+                disabled={loading}
+              />
+            )}
+            {isFrozen && (
+              <Row
+                icon={<LockIcon size={24} className="text-bk-success" />}
+                title="Enable Card"
+                titleClassName="text-bk-success font-bold"
+                onClick={() => onEnable(card.id)}
+                disabled={loading}
+              />
+            )}
+            {!!card.dailyLimit && (
+              <Row
+                icon={<ArrowsCounterClockwiseIcon size={24} />}
+                title="Reset Daily"
+                titleClassName="font-bold"
+                onClick={() => onResetDaily(card.id)}
+                disabled={loading}
+              />
+            )}
+          </Card>
+        )}
+      </div>
+    )
+  }
+
+  /**
+   * History tab (app style)
+   */
+  const renderAppHistoryTab = () => {
+    if (loading) {
+      return (
+        <div className="text-center py-8">
+          <Spinner size={24} />
+        </div>
+      )
+    }
+    if (transactions.length === 0) {
+      return (
+        <div className="text-center py-8 text-bk-muted">
+          <DocumentIcon size={40} className="mx-auto mb-2" />
+          <p className="text-bk-p3">No transactions yet</p>
+        </div>
+      )
+    }
+    return (
+      <Card>
+        {transactions.map((tx, index) => {
+          const typeInfo = getTransactionTypeInfo(tx.type)
+          const color = appTxColor(tx.type)
+          return (
+            <div key={tx.id || index} className="flex items-start gap-3 py-3">
+              <div className="flex-1 min-w-0">
+                <span className={`block text-bk-p2 font-bold ${color}`}>
+                  {typeInfo.label}
+                </span>
+                {tx.description && (
+                  <p className="text-bk-p4 mt-0.5 text-bk-muted break-words">
+                    {tx.description}
+                  </p>
+                )}
+              </div>
+              <div className="shrink-0 text-right">
+                <span className={`block text-bk-p2 font-bold ${color}`}>
+                  {typeInfo.sign}
+                  {formatBalance(Math.abs(tx.amount), card.walletCurrency, bitcoinFormat)}
+                </span>
+                <p className="text-bk-p4 text-bk-muted">{formatDate(tx.createdAt)}</p>
+              </div>
+            </div>
+          )
+        })}
+      </Card>
+    )
+  }
+
+  /**
+   * Settings tab (app style)
+   */
+  const renderAppSettingsTab = () => {
+    const isFrozen = card.status === CardStatus.DISABLED
+    const isWiped = card.status === CardStatus.WIPED
+
+    return (
+      <div className="space-y-5">
+        {/* Edit Form */}
+        <div>
+          <SectionLabel>Card Settings</SectionLabel>
+          <Card divided={false} className="py-4 space-y-4">
+            <div>
+              <label className="block text-bk-p3 mb-1 text-bk-muted">Card Name</label>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setEditName(e.target.value)
+                }
+                placeholder="My Boltcard"
+                className={appInputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-bk-p3 mb-1 text-bk-muted">
+                Max per transaction ({card.walletCurrency === "USD" ? "USD" : "sats"})
+              </label>
+              <input
+                type="number"
+                value={editMaxTx}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setEditMaxTx(e.target.value)
+                }
+                placeholder="No limit"
+                min="0"
+                step={card.walletCurrency === "USD" ? "0.01" : "1"}
+                className={appInputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-bk-p3 mb-1 text-bk-muted">
+                Daily limit ({card.walletCurrency === "USD" ? "USD" : "sats"})
+              </label>
+              <input
+                type="number"
+                value={editDailyLimit}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setEditDailyLimit(e.target.value)
+                }
+                placeholder="No limit"
+                min="0"
+                step={card.walletCurrency === "USD" ? "0.01" : "1"}
+                className={appInputClass}
+              />
+            </div>
+          </Card>
+
+          {error && <ErrorBox className="mt-3">{error}</ErrorBox>}
+        </div>
+
+        {/* Freeze/Unfreeze Card Section */}
+        <div>
+          <SectionLabel>{isFrozen ? "Unfreeze Card" : "Freeze Card"}</SectionLabel>
+          <Card>
+            <p className="py-3 text-bk-p3 text-bk-text-2">
+              {isFrozen
+                ? "This card is currently frozen and cannot be used for payments. Unfreeze it to resume normal operation."
+                : "Temporarily freeze this card to prevent any payments. Useful if the card is lost or stolen. You can unfreeze it later."}
+            </p>
+            <Row
+              icon={
+                <LockIcon
+                  size={24}
+                  className={isFrozen ? "text-bk-success" : "text-bk-accent"}
+                />
+              }
+              title={isFrozen ? "Unfreeze Card" : "Freeze Card"}
+              titleClassName={`font-bold ${isFrozen ? "text-bk-success" : "text-bk-accent"}`}
+              onClick={() => (isFrozen ? onEnable(card.id) : onDisable(card.id))}
+              disabled={loading || isWiped}
+            />
+          </Card>
+        </div>
+
+        {/* Reset Card Section */}
+        <div>
+          <SectionLabel>Reset Card</SectionLabel>
+          <Card>
+            <p className="py-3 text-bk-p3 text-bk-text-2">
+              Get the keys needed to reset your card using the NFC Programmer app.
+              You&apos;ll be able to reprogram it afterward or use it with a different
+              service.
+            </p>
+            <Row
+              icon={<KeyIcon size={24} className="text-bk-accent" />}
+              title={isWiped ? "Card Already Reset" : "Get Reset Keys"}
+              titleClassName="font-bold text-bk-accent"
+              chevron={!isWiped}
+              onClick={handleShowResetModal}
+              disabled={loading || isWiped}
+            />
+          </Card>
+        </div>
+
+        {/* Danger Zone */}
+        <div>
+          <SectionLabel className="text-bk-error">Danger Zone</SectionLabel>
+          <Card>
+            <p className="py-3 text-bk-p3 text-bk-text-2">
+              Wiping a card from the database will permanently delete it and its
+              transaction history. This cannot be undone. Use &quot;Reset Card&quot; above
+              to also reset the physical card.
+            </p>
+            <Row
+              icon={<WarningIcon size={24} className="text-bk-error" />}
+              title="Delete Card from Database"
+              titleClassName="font-bold text-bk-error"
+              onClick={handleWipe}
+              disabled={loading}
+            />
+          </Card>
+        </div>
+      </div>
+    )
+  }
+
+  if (isBlinkClassic) {
+    // Primary call to action for the active tab, pinned to the bottom.
+    // (The Top Up tab renders its own body and pinned footer.)
+    let appFooter: React.ReactNode = null
+    if (activeTab === Tabs.DETAILS && onFund && card.status !== CardStatus.WIPED) {
+      appFooter = (
+        <PrimaryButton onClick={() => onFund(card)}>
+          <PlusIcon size={20} />
+          Fund Card
+        </PrimaryButton>
+      )
+    } else if (activeTab === Tabs.SETTINGS) {
+      appFooter = (
+        <PrimaryButton onClick={handleSave} disabled={loading}>
+          {loading ? "Saving..." : "Save Changes"}
+        </PrimaryButton>
+      )
+    }
+
+    const appTabs: Array<{ tab: TabValue; label: string }> = [
+      { tab: Tabs.DETAILS, label: "Details" },
+      { tab: Tabs.TOPUP, label: "Top Up" },
+      { tab: Tabs.HISTORY, label: "History" },
+      { tab: Tabs.SETTINGS, label: "Settings" },
+    ]
+
+    return (
+      <>
+        <div className="fixed inset-0 z-50 bg-bk-bg flex flex-col">
+          {/* Header */}
+          <ScreenHeader title={card.name || "Boltcard"} onBack={onClose} />
+
+          {/* Tabs */}
+          <PillBar className="shrink-0 px-5 !pt-0 pb-3">
+            {appTabs.map(({ tab, label }) => (
+              <Pill
+                key={tab}
+                active={activeTab === tab}
+                onClick={() => setActiveTab(tab)}
+              >
+                {label}
+              </Pill>
+            ))}
+          </PillBar>
+
+          {/* Top Up Tab (own scrolling body and pinned footer) */}
+          {activeTab === Tabs.TOPUP ? (
+            <BoltcardTopUp
+              card={card}
+              topUpQR={topUpQR}
+              walletBalance={walletBalance}
+              onFund={handleFundFromTopUp}
+              exchangeRate={exchangeRate}
+              loading={loading}
+              bitcoinFormat={bitcoinFormat}
+            />
+          ) : (
+            <>
+              {/* Content */}
+              <div className="flex-1 overflow-y-auto px-5 pb-4">
+                <div className="max-w-md mx-auto w-full pt-2">
+                  {activeTab === Tabs.DETAILS && renderAppDetailsTab()}
+                  {activeTab === Tabs.HISTORY && renderAppHistoryTab()}
+                  {activeTab === Tabs.SETTINGS && renderAppSettingsTab()}
+                </div>
+              </div>
+
+              {/* Pinned actions */}
+              {appFooter && (
+                <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+                  <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+                    {appFooter}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Reset Sheet */}
+        {renderAppResetSheet()}
+      </>
     )
   }
 

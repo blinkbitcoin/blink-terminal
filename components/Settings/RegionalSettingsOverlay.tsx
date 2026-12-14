@@ -2,6 +2,7 @@
  * RegionalSettingsOverlay - Number format, Bitcoin format, numpad layout, language
  * Extracted from Dashboard.js
  */
+import { useTheme } from "../../lib/hooks/useTheme"
 import {
   FORMAT_OPTIONS,
   FORMAT_LABELS,
@@ -28,6 +29,7 @@ import {
   ORANGE_PILL_DESCRIPTIONS,
   type OrangePillMode,
 } from "../../lib/orangepill"
+import RegionalSettingsScreen from "../ui/RegionalSettingsScreen"
 
 interface RegionalSettingsOverlayProps {
   numberFormat: NumberFormatPreference
@@ -78,6 +80,27 @@ export default function RegionalSettingsOverlay({
   getCheckmarkClasses,
   getPreviewBoxClasses,
 }: RegionalSettingsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+  if (isBlinkClassic) {
+    return (
+      <RegionalSettingsScreen
+        onClose={() => setShowRegionalSettings(false)}
+        numberFormat={numberFormat}
+        setNumberFormat={setNumberFormat}
+        bitcoinFormat={bitcoinFormat}
+        setBitcoinFormat={setBitcoinFormat}
+        numpadLayout={numpadLayout}
+        setNumpadLayout={setNumpadLayout}
+        amountDisplay={amountDisplay}
+        setAmountDisplay={setAmountDisplay}
+        orangePillMode={orangePillMode}
+        setOrangePillMode={setOrangePillMode}
+        orangePillStaticUrl={orangePillStaticUrl}
+        setOrangePillStaticUrl={setOrangePillStaticUrl}
+      />
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

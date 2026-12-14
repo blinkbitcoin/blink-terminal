@@ -13,6 +13,17 @@ import { useNostrAuth } from "../../lib/hooks/useNostrAuth"
 import { useTheme } from "../../lib/hooks/useTheme"
 import NostrAuthService from "../../lib/nostr/NostrAuthService"
 import CryptoUtils, { type EncryptedData } from "../../lib/storage/CryptoUtils"
+import {
+  Card,
+  Chip,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+  SectionLabel,
+} from "../ui/AppStyle"
+import { CopyIcon, KeyIcon, LockIcon, SignOutIcon, WarningIcon } from "../ui/icons"
 
 // Bech32 encoding for npub/nsec display
 const BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -88,7 +99,7 @@ function hexToBytes(hex: string): Uint8Array {
 type CopiedField = "npub" | "nsec" | null
 
 export default function KeyManagementSection() {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const { publicKey, method, signOut } = useNostrAuth()
 
   const [showExportModal, setShowExportModal] = useState(false)
@@ -165,6 +176,202 @@ export default function KeyManagementSection() {
     NostrAuthService.clearAuthData()
     signOut()
     window.location.reload()
+  }
+
+  // App style (Blink Dark / Blink Light). Same state, handlers and copy as the
+  // retro markup below; the export and delete dialogs become full screens with
+  // their actions pinned to the bottom.
+  if (isBlinkClassic) {
+    const inputClass =
+      "w-full h-12 px-[14px] rounded-lg bg-bk-surface text-bk-p2 text-bk-text placeholder:text-bk-muted border border-transparent focus:border-bk-accent focus:outline-none"
+    const sheetClass = "fixed inset-0 z-[60] bg-bk-bg flex flex-col"
+    const sheetBody = "flex-1 overflow-y-auto px-5 pt-2 pb-6"
+    const sheetFooter =
+      "shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] flex flex-col gap-1"
+    const closeExport = () => {
+      setShowExportModal(false)
+      setExportedNsec(null)
+      setPassword("")
+      setError(null)
+    }
+
+    return (
+      <div className="flex flex-col gap-4">
+        <div>
+          <SectionLabel>Public Key (npub)</SectionLabel>
+          <Card divided={false} className="py-[10px]">
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                value={npub || ""}
+                readOnly
+                aria-label="Public Key (npub)"
+                className="flex-1 min-w-0 bg-transparent font-mono text-bk-p3 text-bk-text truncate focus:outline-none"
+              />
+              <Chip
+                onClick={() => handleCopy(npub!, "npub")}
+                className={copied === "npub" ? "bg-bk-success" : undefined}
+              >
+                {copied === "npub" ? (
+                  "✓"
+                ) : (
+                  <>
+                    <CopyIcon size={14} />
+                    Copy
+                  </>
+                )}
+              </Chip>
+            </div>
+          </Card>
+          <p className="mt-2 text-bk-p4 text-bk-muted">
+            Share this to receive messages on Nostr
+          </p>
+        </div>
+
+        {/* Info for external signer users */}
+        {!isGeneratedAccount && (
+          <InfoBox icon={<LockIcon size={18} />}>
+            Your private key is securely managed by your external signer app. This app
+            only has access to your public key.
+          </InfoBox>
+        )}
+
+        {/* Export and delete - only for generated accounts */}
+        {canExportKeys && (
+          <Card>
+            <Row
+              icon={<KeyIcon size={20} />}
+              title="Export Private Key (nsec)"
+              chevron
+              onClick={() => setShowExportModal(true)}
+            />
+            <Row
+              icon={<SignOutIcon size={20} className="text-bk-error" />}
+              title="Delete Account from Device"
+              titleClassName="text-bk-error"
+              onClick={() => setShowDeleteModal(true)}
+            />
+          </Card>
+        )}
+
+        {/* Export screen */}
+        {showExportModal && (
+          <div className={sheetClass} role="dialog" aria-label="Export Private Key">
+            <ScreenHeader title="Export Private Key" onBack={closeExport} />
+            {!exportedNsec ? (
+              <>
+                <div className={sheetBody}>
+                  <div className="max-w-md mx-auto w-full flex flex-col gap-3">
+                    <p className="text-bk-p2 text-bk-text-2">
+                      Enter your password to reveal your private key (nsec). Keep it
+                      secret!
+                    </p>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setPassword(e.target.value)
+                      }
+                      placeholder="Enter your password"
+                      className={inputClass}
+                      autoFocus
+                      autoComplete="current-password"
+                    />
+                    {error && (
+                      <p className="text-bk-p3 text-bk-error" role="alert">
+                        {error}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className={sheetFooter}>
+                  <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+                    <PrimaryButton
+                      onClick={handleExportNsec}
+                      disabled={!password || loading}
+                    >
+                      {loading ? "Decrypting..." : "Reveal Key"}
+                    </PrimaryButton>
+                    <SecondaryButton
+                      onClick={() => {
+                        setShowExportModal(false)
+                        setPassword("")
+                        setError(null)
+                      }}
+                    >
+                      Cancel
+                    </SecondaryButton>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={sheetBody}>
+                  <div className="max-w-md mx-auto w-full flex flex-col gap-3">
+                    <InfoBox icon={<WarningIcon size={18} className="text-bk-error" />}>
+                      <p className="text-bk-p3 font-bold text-bk-error">
+                        Never share this key with anyone!
+                      </p>
+                    </InfoBox>
+                    <Card divided={false} className="py-[14px]">
+                      <p className="font-mono text-bk-p3 text-bk-text break-all">
+                        {exportedNsec}
+                      </p>
+                    </Card>
+                  </div>
+                </div>
+                <div className={sheetFooter}>
+                  <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+                    <PrimaryButton
+                      onClick={() => handleCopy(exportedNsec, "nsec")}
+                      className={copied === "nsec" ? "bg-bk-success" : undefined}
+                    >
+                      {copied === "nsec" ? "✓ Copied!" : "Copy to Clipboard"}
+                    </PrimaryButton>
+                    <SecondaryButton onClick={closeExport}>Done</SecondaryButton>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Delete confirmation screen */}
+        {showDeleteModal && (
+          <div className={sheetClass} role="dialog" aria-label="Delete Account?">
+            <ScreenHeader
+              title="Delete Account?"
+              onBack={() => setShowDeleteModal(false)}
+            />
+            <div className={sheetBody}>
+              <div className="max-w-md mx-auto w-full">
+                <InfoBox icon={<WarningIcon size={18} className="text-bk-error" />}>
+                  <p className="text-bk-p3 text-bk-text">
+                    <strong className="text-bk-error">Warning:</strong> This will delete
+                    your encrypted private key from this device. If you haven&apos;t
+                    exported your nsec, you will lose access to this Nostr identity
+                    forever.
+                  </p>
+                </InfoBox>
+              </div>
+            </div>
+            <div className={sheetFooter}>
+              <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+                <PrimaryButton
+                  onClick={handleDeleteAccount}
+                  className="bg-bk-error text-white"
+                >
+                  Delete Account
+                </PrimaryButton>
+                <SecondaryButton onClick={() => setShowDeleteModal(false)}>
+                  Cancel
+                </SecondaryButton>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

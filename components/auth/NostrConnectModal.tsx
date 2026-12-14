@@ -26,12 +26,31 @@ import { QRCodeSVG } from "qrcode.react"
 import { useState, useEffect, useCallback, useRef } from "react"
 
 import { nip46BindingCookieRequiresSecureContext } from "../../lib/auth/cookies"
+import { useTheme } from "../../lib/hooks/useTheme"
 import {
   cancelSession,
   createSession,
   pollSession,
 } from "../../lib/nostr/NostrConnectClient"
 import { logAuth, logAuthError } from "../../lib/version"
+import {
+  Card,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+} from "../ui/AppStyle"
+import {
+  CaretDownIcon,
+  CaretRightIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  CloseIcon,
+  CopyIcon,
+  LinkIconIcon,
+  QrCodeIcon,
+} from "../ui/icons"
 
 import ProgressStepper from "./ProgressStepper"
 
@@ -170,6 +189,7 @@ export default function NostrConnectModal({
   onCancel,
   signInWithNostrConnect,
 }: NostrConnectModalProps) {
+  const { isBlinkClassic } = useTheme()
   // UI state
   const [showMobileQR, setShowMobileQR] = useState<boolean>(false)
   const [copied, setCopied] = useState<boolean>(false)
@@ -412,6 +432,267 @@ export default function NostrConnectModal({
   ].includes(stage)
   const isInErrorState = stage === "error"
   const isCreating = stage === "creating"
+
+  if (isBlinkClassic) {
+    // App style (Blink themes): a full-screen sub-screen with the actions
+    // pinned to the bottom. Same stages, handlers and copy as below.
+    const title =
+      stage === "complete"
+        ? "Connected!"
+        : isInErrorState
+          ? "Connection Failed"
+          : isCreating
+            ? "Preparing..."
+            : isInConnectionFlow
+              ? "Connecting..."
+              : "Connect with Nostr Signer"
+    const isDesktop = !isIOS && !isAndroid
+    const waitingLine = (
+      <div className="flex items-center justify-center gap-2 py-2 text-bk-accent">
+        <span
+          aria-hidden="true"
+          className="w-4 h-4 rounded-full border-2 border-bk-accent border-t-transparent animate-spin"
+        />
+        <span className="text-bk-p3 font-bold">Waiting for connection...</span>
+      </div>
+    )
+    const qrTile = (caption: React.ReactNode) => (
+      <div className="flex flex-col items-center">
+        {/* QR stays dark-on-white in both themes so every scanner reads it. */}
+        <div data-testid="nostr-connect-qr" className="p-4 bg-white rounded-xl">
+          <QRCodeSVG value={uri} size={200} level="M" includeMargin={false} />
+        </div>
+        {caption}
+      </div>
+    )
+    const desktopCaption = (
+      <>
+        <p className="mt-3 text-bk-p3 text-bk-text text-center">
+          Scan with your mobile signer app
+        </p>
+        <p className="text-bk-p4 text-bk-muted text-center">
+          (Amber or any NIP-46 signer)
+        </p>
+      </>
+    )
+    const orDivider = (
+      <div className="flex items-center gap-3 my-4">
+        <div className="flex-1 h-px bg-bk-neutral" />
+        <span className="text-bk-p4 text-bk-muted">or</span>
+        <div className="flex-1 h-px bg-bk-neutral" />
+      </div>
+    )
+    const copyRow = (copiedLabel: string, label: string) => (
+      <Row
+        icon={
+          copied ? (
+            <CheckCircleIcon size={20} className="text-bk-success" />
+          ) : (
+            <CopyIcon size={20} className="text-bk-accent" />
+          )
+        }
+        title={copied ? copiedLabel : label}
+        titleClassName={copied ? "text-bk-success" : undefined}
+        onClick={handleCopyLink}
+      />
+    )
+    const desktopOptions = (
+      <Card>
+        <Row
+          icon={<LinkIconIcon size={20} className="text-bk-accent" />}
+          title="Open in Desktop Signer"
+          chevron
+          onClick={handleOpenInSigner}
+        />
+        {copyRow("Copied! Paste in signer app", "Copy Link")}
+      </Card>
+    )
+    const howTo = (steps: React.ReactNode[]) => (
+      <div className="rounded-xl bg-bk-surface p-[14px]">
+        <p className="text-bk-p3 font-bold text-bk-text mb-2">How to connect:</p>
+        <ol className="text-bk-p3 text-bk-text-2 space-y-1.5 list-decimal list-inside">
+          {steps.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      </div>
+    )
+    const mobileQrToggle = (withWaiting: boolean) => (
+      <div>
+        <Card>
+          <Row
+            icon={<QrCodeIcon size={20} className="text-bk-accent" />}
+            title="Show QR code (scan from another device)"
+            titleClassName="!whitespace-normal"
+            trailing={
+              showMobileQR ? (
+                <CaretDownIcon size={16} className="shrink-0 text-bk-accent" />
+              ) : (
+                <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+              )
+            }
+            aria-expanded={showMobileQR}
+            onClick={() => setShowMobileQR(!showMobileQR)}
+          />
+        </Card>
+        {showMobileQR && (
+          <div className="mt-4">
+            {qrTile(
+              <>
+                <p className="mt-3 text-bk-p3 text-bk-muted text-center">
+                  Scan this QR from another device
+                </p>
+                {withWaiting && <div className="mt-2">{waitingLine}</div>}
+              </>,
+            )}
+          </div>
+        )}
+      </div>
+    )
+
+    return (
+      <div className="fixed inset-0 z-50 bg-bk-bg flex flex-col">
+        <ScreenHeader title={title} />
+        <div className="flex-1 min-h-0 overflow-y-auto px-5">
+          <div className="max-w-md mx-auto w-full pb-4">
+            {!isInConnectionFlow && !isInErrorState && !isCreating && (
+              <p className="text-bk-p3 text-bk-muted mb-4">NIP-46 Nostr Connect</p>
+            )}
+
+            {isCreating && (
+              <div className="py-16 flex flex-col items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="w-8 h-8 rounded-full border-[3px] border-bk-accent border-t-transparent animate-spin"
+                />
+                <p className="text-bk-p3 text-bk-muted">Connecting to Nostr relays...</p>
+              </div>
+            )}
+
+            {stage === "waiting" && isDesktop && (
+              <div className="pt-2">
+                {qrTile(desktopCaption)}
+                <div className="mt-3">{waitingLine}</div>
+                {orDivider}
+                {desktopOptions}
+              </div>
+            )}
+
+            {isInConnectionFlow && (stage !== "waiting" || !isDesktop) && (
+              <div>
+                <ProgressStepper
+                  stages={getStages()}
+                  currentStage={stage}
+                  errorStage={null}
+                />
+                {showSlowWarning && stage === "signing" && (
+                  <InfoBox icon={<ClockIcon size={18} className="text-bk-warning" />}>
+                    Taking longer than expected? Make sure Amber is open and tap{" "}
+                    <strong>&quot;Approve&quot;</strong> when prompted.
+                  </InfoBox>
+                )}
+                {stage === "complete" && (
+                  <div className="mt-6 flex flex-col items-center text-center">
+                    <CheckCircleIcon size={64} className="text-bk-success" />
+                    <p className="mt-3 text-bk-p1 font-bold text-bk-success">
+                      Successfully signed in!
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isInErrorState && (
+              <div className="pt-10 flex flex-col items-center text-center">
+                <span className="w-16 h-16 rounded-full bg-bk-error text-white flex items-center justify-center">
+                  <CloseIcon size={32} />
+                </span>
+                <p className="mt-4 text-bk-p2 text-bk-text">{errorMessage}</p>
+              </div>
+            )}
+
+            {stage === "idle" && isDesktop && (
+              <div>
+                {qrTile(desktopCaption)}
+                {orDivider}
+                {desktopOptions}
+              </div>
+            )}
+
+            {stage === "idle" && isIOS && (
+              <div className="flex flex-col gap-3">
+                <PrimaryButton
+                  onClick={handleCopyLink}
+                  className={copied ? "!bg-bk-success !text-white" : undefined}
+                >
+                  {copied ? "Copied! Paste in your signer" : "Copy Connection Link"}
+                </PrimaryButton>
+                {(copied || showMobileQR) && waitingLine}
+                {howTo([
+                  <>
+                    Tap <strong>&quot;Copy Connection Link&quot;</strong> above
+                  </>,
+                  "Open your Nostr signer and paste the connection link",
+                  "Approve the connection request",
+                ])}
+                {mobileQrToggle(false)}
+              </div>
+            )}
+
+            {stage === "idle" && isAndroid && (
+              <div className="flex flex-col gap-3">
+                <PrimaryButton onClick={handleOpenInSigner}>Open in Amber</PrimaryButton>
+                <Card>{copyRow("Copied! Paste in signer app", "Copy Link")}</Card>
+                {howTo([
+                  <>
+                    Tap <strong>&quot;Open in Amber&quot;</strong>
+                  </>,
+                  "Approve the connection request in your signer",
+                  "Approve the authentication when prompted",
+                  "Return here to complete sign-in",
+                ])}
+                {mobileQrToggle(true)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Actions pinned to the bottom of the screen */}
+        {stage !== "complete" && (
+          <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+              {isInErrorState && (
+                <>
+                  {/* Offered only when a retry could actually change the outcome. */}
+                  {errorRetryable && (
+                    <PrimaryButton onClick={handleRetry}>Try Again</PrimaryButton>
+                  )}
+                  <SecondaryButton onClick={handleCancel}>Cancel</SecondaryButton>
+                </>
+              )}
+              {(stage === "idle" || isCreating || (stage === "waiting" && isDesktop)) && (
+                <SecondaryButton onClick={handleCancel}>Cancel</SecondaryButton>
+              )}
+              {isInConnectionFlow && (stage !== "waiting" || !isDesktop) && (
+                <>
+                  <SecondaryButton onClick={handleBackToOptions}>
+                    Back to options
+                  </SecondaryButton>
+                  <button
+                    type="button"
+                    onClick={handleCancel}
+                    className="w-full h-10 text-bk-p3 text-bk-muted"
+                  >
+                    Cancel sign-in
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">

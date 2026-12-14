@@ -12,10 +12,22 @@ import { useCombinedAuth } from "../../lib/hooks/useCombinedAuth"
 import { useNostrAuth } from "../../lib/hooks/useNostrAuth"
 import { useProfile } from "../../lib/hooks/useProfile"
 import { useTheme } from "../../lib/hooks/useTheme"
+import { InfoBox, PrimaryButton, SecondaryButton } from "../ui/AppStyle"
+import { CopyIcon, LockIcon } from "../ui/icons"
+import {
+  FieldIconButton,
+  SetupError,
+  SetupField,
+  SetupScreen,
+  SetupSpinner,
+  setupInputClass,
+} from "../wallet/AppSetupParts"
 
 interface BlinkAccountSetupProps {
   onComplete?: (account: BlinkAccount) => void
   onSkip?: () => void
+  /** Blink themes only: back arrow in the app-style header. */
+  onBack?: () => void
 }
 
 /** Locally-created Blink account object returned from addBlinkAccount */
@@ -37,11 +49,12 @@ interface ValidationResult {
 export default function BlinkAccountSetup({
   onComplete,
   onSkip,
+  onBack,
 }: BlinkAccountSetupProps) {
   const { addBlinkAccount, loading, refreshProfile } = useProfile()
   const { refreshProfile: refreshAuthProfile } = useNostrAuth()
   const { storeBlinkAccountOnServer } = useCombinedAuth()
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   const [apiKey, setApiKey] = useState<string>("")
   const [label, setLabel] = useState<string>("My Blink Account")
@@ -167,6 +180,108 @@ export default function BlinkAccountSetup({
     } else {
       setError(result.error || "Failed to save account")
     }
+  }
+
+  if (isBlinkClassic) {
+    // App style (Blink themes). Same form, validation and copy as below; the
+    // screen owns its back arrow (onBack) instead of WalletSetup's wrapper.
+    return (
+      <SetupScreen
+        title="Connect via API Key"
+        subtitle="Full features including transaction history"
+        onBack={onBack}
+        onSubmit={handleSubmit}
+        footer={
+          <>
+            <PrimaryButton type="submit" disabled={loading || validating}>
+              {validating ? (
+                <>
+                  <SetupSpinner onAccent />
+                  Connecting...
+                </>
+              ) : (
+                "Connect Account"
+              )}
+            </PrimaryButton>
+            {onSkip && <SecondaryButton onClick={onSkip}>Skip for now</SecondaryButton>}
+          </>
+        }
+      >
+        <SetupField label="Wallet Name">
+          <input
+            type="text"
+            value={label}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setLabel(e.target.value)
+            }
+            placeholder="My Blink Account"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        <SetupField
+          label={
+            <>
+              Blink API Key
+              <span className="ml-1 text-bk-muted">(READ + RECEIVE scopes)</span>
+            </>
+          }
+          trailing={
+            <FieldIconButton
+              onClick={handlePasteFromClipboard}
+              disabled={pasting}
+              title="Paste from clipboard"
+            >
+              {pasting ? <SetupSpinner /> : <CopyIcon size={20} />}
+            </FieldIconButton>
+          }
+        >
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setApiKey(e.target.value)
+            }
+            placeholder={isStaging() ? "galoy_staging_..." : "blink_..."}
+            required
+            autoComplete="new-password"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        {error && <SetupError>{error}</SetupError>}
+
+        <div className="rounded-xl bg-bk-surface p-[14px]">
+          <h3 className="text-bk-p3 font-bold text-bk-text mb-2">
+            How to get your API key:
+          </h3>
+          <ol className="space-y-1.5 text-bk-p3 text-bk-text-2 list-decimal list-inside">
+            <li>
+              Go to{" "}
+              <a
+                href="https://dashboard.blink.sv"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-bk-accent font-bold"
+              >
+                dashboard.blink.sv
+              </a>
+            </li>
+            <li>Navigate to API Keys section</li>
+            <li>Create a key with READ + RECEIVE scopes</li>
+          </ol>
+        </div>
+
+        <InfoBox icon={<LockIcon size={18} className="text-bk-accent" />}>
+          Your API key is encrypted and stored securely on your device
+        </InfoBox>
+      </SetupScreen>
+    )
   }
 
   return (

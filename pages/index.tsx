@@ -5,6 +5,7 @@ import SessionEstablishmentModal from "../components/auth/SessionEstablishmentMo
 import Dashboard from "../components/Dashboard"
 import WalletSetup from "../components/wallet/WalletSetup"
 import { useCombinedAuth } from "../lib/hooks/useCombinedAuth"
+import { useTheme } from "../lib/hooks/useTheme"
 
 /**
  * Home Page - Smart router based on authentication state
@@ -38,6 +39,7 @@ export default function Home() {
     logout,
     _nostr,
   } = useCombinedAuth()
+  const { isBlinkClassic } = useTheme()
 
   // Track wallet setup completion to force re-render
   // This is needed because useNWC state is per-component
@@ -148,20 +150,27 @@ export default function Home() {
   // Nostr authenticated but needs wallet setup (Blink OR NWC)
   // Check both needsWalletSetup AND !walletSetupComplete to handle state update race condition
   if (needsWalletSetup && !walletSetupComplete) {
+    const walletSetup = (
+      <WalletSetup
+        onComplete={(result) => {
+          console.log("Wallet added successfully:", result.type)
+          // Force re-render to show Dashboard
+          setWalletSetupComplete(true)
+        }}
+        onSkip={() => {
+          // Allow skipping - user can add later from settings
+          console.log("User skipped wallet setup")
+          setWalletSetupComplete(true)
+        }}
+      />
+    )
+    // Blink themes: the app-style setup screens are full height themselves.
+    if (isBlinkClassic) {
+      return <div className="min-h-[100dvh] bg-bk-bg">{walletSetup}</div>
+    }
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black p-4">
-        <WalletSetup
-          onComplete={(result) => {
-            console.log("Wallet added successfully:", result.type)
-            // Force re-render to show Dashboard
-            setWalletSetupComplete(true)
-          }}
-          onSkip={() => {
-            // Allow skipping - user can add later from settings
-            console.log("User skipped wallet setup")
-            setWalletSetupComplete(true)
-          }}
-        />
+        {walletSetup}
       </div>
     )
   }

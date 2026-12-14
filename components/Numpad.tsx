@@ -3,6 +3,8 @@ import React from "react"
 import { THEMES, type Theme } from "../lib/hooks/useTheme"
 import type { NumpadLayoutPreference } from "../lib/number-format"
 
+import { BackspaceIcon as BlinkBackspaceIcon } from "./ui/icons"
+
 type ButtonType =
   | "digit"
   | "plus"
@@ -57,67 +59,34 @@ export default function Numpad({
 
   // Base button styles for different themes
   const getButtonClasses = (type: ButtonType = "digit"): string => {
-    if (isBlinkClassicDark) {
-      // BC Dark (main-app keypad, issue #44): transparent bg, #393939 1px border,
-      // 28px digits, hover → #1D1D1D bg + #FFAD0D border. C/backspace amber.
+    if (isBlinkClassic) {
+      // App-style keypad (Blink library "keyboard", style=POS): 1px neutral
+      // border, 12px radius, 54px tall keys, 28px bold digits; C and backspace
+      // in the accent; pressed keys use surfacePressed. Colours come from the
+      // bk-* tokens, so Blink Dark and Blink Light share one branch.
       const baseClassic =
-        "h-16 md:h-20 bg-transparent border border-blink-classic-border hover:bg-blink-classic-bg hover:border-blink-classic-amber rounded-xl text-[28px] leading-8 font-bold transition-colors"
+        "h-[54px] md:h-16 bg-transparent border border-bk-neutral active:bg-bk-pressed hover:border-bk-accent rounded-xl text-[28px] leading-8 font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 
       switch (type) {
         case "digit":
-          return `${baseClassic} text-white`
+          return `${baseClassic} text-bk-on-bg`
         case "plus":
-          return `${baseClassic} text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center`
+          return `${baseClassic} text-bk-on-bg flex items-center justify-center`
         case "clear":
-          return `${baseClassic} text-blink-classic-amber`
+          return `${baseClassic} text-bk-accent`
         case "backspace":
-          return `${baseClassic} text-blink-classic-amber flex items-center justify-center`
+          return `${baseClassic} text-bk-accent flex items-center justify-center`
         case "decimal":
-          return `${baseClassic} text-white disabled:opacity-50 disabled:cursor-not-allowed`
+          return `${baseClassic} text-bk-on-bg`
         case "currencyToggle": {
-          // Dynamic border and text color based on voucher currency mode
-          const toggleColorDark =
-            voucherCurrencyMode === "BTC"
-              ? "border-orange-500 text-orange-500 hover:border-orange-400 hover:text-orange-400"
-              : "border-green-500 text-green-500 hover:border-green-400 hover:text-green-400"
-          return `h-16 md:h-20 bg-transparent border ${toggleColorDark} rounded-xl text-[28px] leading-8 font-bold transition-colors flex items-center justify-center`
+          // Voucher keypads: the voucher-currency key sits where "+" usually is.
+          const toggleColor =
+            voucherCurrencyMode === "BTC" ? "text-bk-accent" : "text-bk-success"
+          return `${baseClassic} ${toggleColor} flex items-center justify-center`
         }
         case "ok":
-          // 2px green (success) border + green text, 24px label — matches the design.
-          return "h-[136px] md:h-[172px] bg-transparent border-2 border-success hover:bg-blink-classic-bg rounded-xl text-[24px] font-bold transition-colors text-success disabled:opacity-50 disabled:cursor-not-allowed row-span-2 flex items-center justify-center"
-        default:
-          return baseClassic
-      }
-    }
-
-    if (isBlinkClassicLight) {
-      // BC Light (main-app keypad, issue #44): transparent bg, #E2E2E4 1px border,
-      // 28px digits, hover → #F2F2F4 bg. C/backspace primary orange (#FC5805).
-      const baseClassic =
-        "h-16 md:h-20 bg-transparent border border-blink-classic-border-light hover:bg-blink-classic-hover-light hover:border-blink-classic-amber rounded-xl text-[28px] leading-8 font-bold transition-colors"
-
-      switch (type) {
-        case "digit":
-          return `${baseClassic} text-black`
-        case "plus":
-          return `${baseClassic} text-black disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center`
-        case "clear":
-          return `${baseClassic} text-blink-primary`
-        case "backspace":
-          return `${baseClassic} text-blink-primary flex items-center justify-center`
-        case "decimal":
-          return `${baseClassic} text-black disabled:opacity-50 disabled:cursor-not-allowed`
-        case "currencyToggle": {
-          // Dynamic border and text color based on voucher currency mode
-          const toggleColorLight =
-            voucherCurrencyMode === "BTC"
-              ? "border-orange-500 text-orange-500 hover:border-orange-400 hover:text-orange-400"
-              : "border-green-500 text-green-500 hover:border-green-400 hover:text-green-400"
-          return `h-16 md:h-20 bg-transparent border ${toggleColorLight} rounded-xl text-[28px] leading-8 font-bold transition-colors flex items-center justify-center`
-        }
-        case "ok":
-          // 2px green (success) border + green text, 24px label — matches the design.
-          return "h-[136px] md:h-[172px] bg-transparent border-2 border-success hover:bg-blink-classic-hover-light rounded-xl text-[24px] font-bold transition-colors text-success disabled:opacity-50 disabled:cursor-not-allowed row-span-2 flex items-center justify-center"
+          // OK spans two rows (row-span-2): 2 × 54px keys + the 8px gap.
+          return "h-[116px] md:h-[136px] bg-transparent border border-bk-neutral active:bg-bk-pressed hover:border-bk-accent rounded-xl text-[24px] leading-8 font-bold transition-colors text-bk-on-bg disabled:opacity-40 disabled:cursor-not-allowed row-span-2 flex items-center justify-center"
         default:
           return baseClassic
       }
@@ -183,33 +152,33 @@ export default function Numpad({
   // Container background based on theme
   // Note: BC themes use pb-4 only (no top/horizontal padding) to maintain consistent numpad positioning and key widths across all themes
   const getContainerClasses = (): string => {
-    if (isBlinkClassicDark) {
-      return "bg-black pb-4 rounded-xl"
-    }
-    if (isBlinkClassicLight) {
-      return "bg-white pb-4 rounded-xl"
+    if (isBlinkClassic) {
+      return "bg-bk-bg pb-4"
     }
     return "" // Standard themes don't need container bg
   }
 
   const fontStyle: React.CSSProperties = { fontFamily: "'Source Sans Pro', sans-serif" }
 
-  // Backspace icon SVG
-  const BackspaceIcon = () => (
-    <svg
-      className="w-5 h-5 md:w-6 md:h-6"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={isBlinkClassic ? "1.75" : "2"}
-        d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"
-      />
-    </svg>
-  )
+  // Backspace icon SVG (Blink themes use the library's "backspace" glyph)
+  const BackspaceIcon = () =>
+    isBlinkClassic ? (
+      <BlinkBackspaceIcon size={26} />
+    ) : (
+      <svg
+        className="w-5 h-5 md:w-6 md:h-6"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={isBlinkClassic ? "1.75" : "2"}
+          d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"
+        />
+      </svg>
+    )
 
   const containerClasses = getContainerClasses()
 
@@ -232,7 +201,11 @@ export default function Numpad({
   return (
     <div className={containerClasses} data-testid="numpad">
       <div
-        className="grid grid-cols-4 gap-3 max-w-sm md:max-w-md mx-auto"
+        className={
+          isBlinkClassic
+            ? "grid grid-cols-4 gap-2 max-w-[330px] md:max-w-md mx-auto"
+            : "grid grid-cols-4 gap-3 max-w-sm md:max-w-md mx-auto"
+        }
         data-1p-ignore
         data-lpignore="true"
       >
@@ -271,13 +244,25 @@ export default function Numpad({
             }
           >
             {voucherCurrencyMode === "BTC" ? (
-              <span className="text-[10px] md:text-xs font-medium leading-tight text-center">
+              <span
+                className={
+                  isBlinkClassic
+                    ? "text-[12px] md:text-[14px] font-bold leading-tight text-center"
+                    : "text-[10px] md:text-xs font-medium leading-tight text-center"
+                }
+              >
                 Bitcoin
                 <br />
                 Voucher
               </span>
             ) : (
-              <span className="text-[10px] md:text-xs font-medium leading-tight text-center">
+              <span
+                className={
+                  isBlinkClassic
+                    ? "text-[12px] md:text-[14px] font-bold leading-tight text-center"
+                    : "text-[10px] md:text-xs font-medium leading-tight text-center"
+                }
+              >
                 Dollar
                 <br />
                 Voucher

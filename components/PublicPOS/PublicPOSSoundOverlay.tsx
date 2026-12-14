@@ -5,6 +5,8 @@
  */
 
 import type { SoundThemeName } from "../../lib/audio-utils"
+import { useTheme } from "../../lib/hooks/useTheme"
+import OptionListScreen from "../ui/OptionListScreen"
 
 interface SoundOption {
   id: SoundThemeName | "none"
@@ -36,6 +38,7 @@ export default function PublicPOSSoundOverlay({
   getSelectionTileClasses,
   getSelectionTileActiveClasses,
 }: PublicPOSSoundOverlayProps) {
+  const { isBlinkClassic } = useTheme()
   const soundOptions: SoundOption[] = [
     {
       id: "none",
@@ -77,6 +80,27 @@ export default function PublicPOSSoundOverlay({
       setSoundTheme(optionId)
     }
     onClose()
+  }
+
+  if (isBlinkClassic) {
+    return (
+      <OptionListScreen
+        title="Sound effects"
+        onBack={onClose}
+        sections={[
+          {
+            key: "sounds",
+            items: soundOptions.map((option) => ({
+              key: option.id,
+              title: option.label,
+              subtitle: option.description,
+              selected: option.isSelected,
+              onSelect: () => handleSelect(option.id),
+            })),
+          },
+        ]}
+      />
+    )
   }
 
   return (

@@ -3,6 +3,8 @@
  * Extracted from Dashboard.js
  */
 import type { SoundTheme } from "../../lib/hooks/useSoundSettings"
+import { useTheme } from "../../lib/hooks/useTheme"
+import OptionListScreen from "../ui/OptionListScreen"
 
 interface SoundThemeOption {
   id: SoundTheme
@@ -33,12 +35,50 @@ export default function SoundThemesOverlay({
   getSelectionTileClasses,
   getSelectionTileActiveClasses,
 }: SoundThemesOverlayProps) {
+  const { isBlinkClassic } = useTheme()
   const THEMES: SoundThemeOption[] = [
     { id: "success", name: "Success", description: "Classic payment sounds" },
     { id: "zelda", name: "Zelda", description: "Breath of the Wild sounds" },
     { id: "free", name: "Free", description: "Freedom sounds" },
     { id: "retro", name: "Retro", description: "Classic 8-bit sounds" },
   ]
+
+  if (isBlinkClassic) {
+    return (
+      <OptionListScreen
+        title="Sound effects"
+        onBack={() => setShowSoundThemes(false)}
+        sections={[
+          {
+            key: "sounds",
+            items: [
+              {
+                key: "none",
+                title: "None",
+                subtitle: "Sound effects disabled",
+                selected: !soundEnabled,
+                onSelect: () => {
+                  setSoundEnabled(false)
+                  setShowSoundThemes(false)
+                },
+              },
+              ...THEMES.map((t) => ({
+                key: t.id,
+                title: t.name,
+                subtitle: t.description,
+                selected: soundEnabled && soundTheme === t.id,
+                onSelect: () => {
+                  setSoundEnabled(true)
+                  setSoundTheme(t.id)
+                  setShowSoundThemes(false)
+                },
+              })),
+            ],
+          },
+        ]}
+      />
+    )
+  }
 
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>

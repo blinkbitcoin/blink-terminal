@@ -6,6 +6,8 @@
  */
 
 import { useTheme } from "../../lib/hooks/useTheme"
+import { StatusPill } from "../ui/AppStyle"
+import { CardIcon, CaretRightIcon } from "../ui/icons"
 
 import { CardStatus, type BoltcardRecord } from "./useBoltcards"
 
@@ -103,7 +105,7 @@ export default function BoltcardCard({
   onEnable,
   compact = false,
 }: BoltcardCardProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const statusInfo = getStatusInfo(card.status, darkMode)
 
   // Card icon based on currency
@@ -115,6 +117,37 @@ export default function BoltcardCard({
         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.88-11.24l-.88-.18V7h-1v1.58l-.87.18C9.49 8.91 9 9.51 9 10.2c0 .83.61 1.55 1.43 1.71l.57.11V14h-.07c-.31 0-.57-.26-.57-.57h-1c0 .83.61 1.55 1.43 1.71l.21.04V17h1v-1.82l.87-.18c.64-.15 1.13-.75 1.13-1.5 0-.83-.61-1.55-1.43-1.71L12 11.68V10h.07c.31 0 .57.26.57.57h1c0-.83-.61-1.55-1.43-1.71l-.33-.1z" />
       </svg>
     )
+
+  if (compact && isBlinkClassic) {
+    // App style: a row inside the section's Card (Figma "Bolt Cards").
+    const tone =
+      card.status === CardStatus.ACTIVE
+        ? "success"
+        : card.status === CardStatus.PENDING
+          ? "warning"
+          : "muted"
+    return (
+      <div
+        onClick={onViewDetails}
+        className="w-full flex items-center gap-3 min-h-[52px] py-[14px] cursor-pointer active:bg-bk-pressed"
+      >
+        <CardIcon
+          size={24}
+          className={`shrink-0 ${card.status === CardStatus.ACTIVE ? "text-bk-accent" : "text-bk-muted"}`}
+        />
+        <div className="flex-1 min-w-0">
+          <h5 className="text-bk-p2 font-bold text-bk-text truncate">
+            {card.name || `Card ${card.cardUid.slice(-4).toUpperCase()}`}
+          </h5>
+          <span className="block text-bk-p4 text-bk-muted truncate">
+            {formatBalance(card.balance || 0, card.walletCurrency)}
+          </span>
+        </div>
+        <StatusPill tone={tone}>{statusInfo.label}</StatusPill>
+        <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+      </div>
+    )
+  }
 
   if (compact) {
     // Compact view for list display

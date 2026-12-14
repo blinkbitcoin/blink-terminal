@@ -1,5 +1,7 @@
+import { useTheme } from "../../lib/hooks/useTheme"
 import type { VoucherWallet } from "../../lib/hooks/useVoucherWalletState"
 import BatchPayments from "../BatchPayments"
+import { ScreenHeader } from "../ui/AppStyle"
 
 interface BatchPaymentsOverlayProps {
   voucherWallet: VoucherWallet
@@ -18,6 +20,37 @@ export default function BatchPaymentsOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: BatchPaymentsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+  const walletId = String(
+    voucherWallet.walletId ?? voucherWallet.btcWalletId ?? voucherWallet.id,
+  )
+  const close = () => {
+    setShowBatchPayments(false)
+    setSideMenuOpen(true)
+  }
+
+  if (isBlinkClassic) {
+    // App style: full-height screen, header with back arrow, the flow's
+    // actions pinned to the bottom by BatchPayments itself.
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-bk-bg flex flex-col"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <ScreenHeader title="Batch Payments" onBack={close} />
+        <div className="flex-1 min-h-0 w-full max-w-md mx-auto">
+          <BatchPayments
+            apiKey={voucherWallet.apiKey}
+            walletId={walletId}
+            darkMode={darkMode}
+            onClose={close}
+            hideHeader={true}
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

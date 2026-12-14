@@ -7,6 +7,11 @@
 
 import { useState, useEffect, useRef } from "react"
 
+import { useTheme } from "../lib/hooks/useTheme"
+
+import { StatusPill } from "./ui/AppStyle"
+import { CaretDownIcon, ClockIcon } from "./ui/icons"
+
 // Expiry preset options (must match lib/voucher-expiry.ts)
 
 interface ExpiryOption {
@@ -43,6 +48,7 @@ export default function ExpirySelector({
   className = "",
   disabled = false,
 }: ExpirySelectorProps) {
+  const { isBlinkClassic } = useTheme()
   const [selected, setSelected] = useState<string>(value)
   const [isOpen, setIsOpen] = useState<boolean>(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -85,6 +91,44 @@ export default function ExpirySelector({
   const selectedOption =
     EXPIRY_OPTIONS.find((o) => o.id === selected) ||
     EXPIRY_OPTIONS[EXPIRY_OPTIONS.length - 1]
+
+  if (isBlinkClassic) {
+    // App style (Blink themes): surface pill with a clock, dropdown as a card.
+    return (
+      <div className={`relative ${className}`} ref={dropdownRef}>
+        <button
+          type="button"
+          onClick={() => !disabled && setIsOpen(!isOpen)}
+          disabled={disabled}
+          className="h-[30px] flex items-center gap-1.5 pl-3 pr-2.5 rounded-full bg-bk-surface text-bk-text text-bk-p3 font-bold active:bg-bk-pressed disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <ClockIcon size={16} />
+          <span>{selectedOption.label}</span>
+          <CaretDownIcon
+            size={14}
+            className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {isOpen && (
+          <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 z-50 min-w-[140px] max-h-[320px] overflow-y-auto bg-bk-surface rounded-xl px-[14px] divide-y divide-bk-neutral shadow-lg">
+            {EXPIRY_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleSelect(option.id)}
+                className={`w-full py-2.5 text-left text-bk-p3 active:bg-bk-pressed ${
+                  selected === option.id ? "text-bk-accent font-bold" : "text-bk-text"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
@@ -155,6 +199,7 @@ interface ExpiryBadgeProps {
 }
 
 export function ExpiryBadge({ expiresAt, status, compact = false }: ExpiryBadgeProps) {
+  const { isBlinkClassic } = useTheme()
   const now = Date.now()
   const timeRemaining = expiresAt ? expiresAt - now : 0
 
@@ -200,6 +245,20 @@ export function ExpiryBadge({ expiresAt, status, compact = false }: ExpiryBadgeP
       "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
     const date = new Date(expiresAt)
     label = date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  }
+
+  if (isBlinkClassic) {
+    // App style: outlined status pill, tone from the same colour bands.
+    const tone = badgeColor.includes("green")
+      ? "success"
+      : badgeColor.includes("red")
+        ? "error"
+        : badgeColor.includes("yellow")
+          ? "warning"
+          : badgeColor.includes("purple")
+            ? "accent"
+            : "muted"
+    return <StatusPill tone={tone}>{label}</StatusPill>
   }
 
   return (
