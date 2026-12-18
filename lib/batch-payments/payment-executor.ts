@@ -4,11 +4,10 @@
  * Executes batch payments in chunks:
  * - Intra-ledger: Uses intraLedgerPaymentSend
  * - External LN Address: Uses lnAddressPaymentSend
- * - External LNURL: Fetches invoice from callback, then pays
+ * - External LNURL: Uses lnurlPaymentSend (core checks the invoice amount)
  */
 
 import { getApiUrl } from "../config/api"
-import { fetchJsonWithRetry } from "../lnurl"
 
 import { RECIPIENT_TYPES, type ParsedRecipient } from "./csv-parser"
 
@@ -43,6 +42,7 @@ export interface PaymentResult {
   success: boolean
   status?: string
   feeSats?: number
+  sentSats?: number
   error?: PaymentError
 }
 
@@ -68,7 +68,7 @@ export interface LnAddressParams {
 export interface LnurlPaymentParams {
   apiKey: string
   senderWalletId: string
-  lnurlData: { callback: string; [key: string]: unknown }
+  lnurl: string
   amountSats: number
 }
 
@@ -139,24 +139,6 @@ interface LnAddressMutationResponse {
     }
   }
   errors?: Array<{ message: string }>
-}
-
-/** GraphQL mutation response shape for LN invoice payments */
-interface LnInvoiceMutationResponse {
-  data?: {
-    lnInvoicePaymentSend?: {
-      status?: string
-      errors?: Array<{ message: string; code?: string }>
-    }
-  }
-  errors?: Array<{ message: string }>
-}
-
-/** LNURL callback response shape */
-interface LnurlCallbackResponse {
-  status?: string
-  reason?: string
-  pr?: string
 }
 
 /**
@@ -341,70 +323,71 @@ export async function executeLnAddressPayment({
   }
 }
 
+/** GraphQL mutation response shape for LNURL payments */
+interface LnurlMutationResponse {
+  data?: {
+    lnurlPaymentSend?: {
+      status?: string
+      errors?: Array<{ message: string; code?: string }>
+      transaction?: {
+        settlementAmount?: number
+        settlementFee?: number
+        settlementCurrency?: string
+      } | null
+    }
+  }
+  errors?: Array<{ message: string }>
+}
+
 /**
- * Execute LNURL payment (fetch invoice from callback, then pay)
+ * Execute LNURL payment via core lnurlPaymentSend, which fetches the invoice
+ * and refuses it unless its amount equals the requested sats.
  * @param {LnurlPaymentParams} params - Payment parameters
  * @returns {Promise<PaymentResult>} Payment result
  */
 export async function executeLnurlPayment({
   apiKey,
   senderWalletId,
-  lnurlData,
+  lnurl,
   amountSats,
 }: LnurlPaymentParams): Promise<PaymentResult> {
-  try {
-    // Step 1: Get invoice from LNURL callback
-    const amountMsats = amountSats * 1000
-    const callbackUrl = new URL(lnurlData.callback)
-    callbackUrl.searchParams.set("amount", amountMsats.toString())
-
-    // SSRF-safe: the callback URL comes from a
-    // third-party LNURL server, so it must never reach internal targets.
-    const invoiceData = (await fetchJsonWithRetry(
-      callbackUrl.toString(),
-      0,
-    )) as LnurlCallbackResponse
-
-    if (invoiceData.status === "ERROR") {
-      return {
-        success: false,
-        error: {
-          code: PAYMENT_ERROR_CODES.PAYMENT_FAILED,
-          message: invoiceData.reason || "LNURL callback error",
-        },
-      }
-    }
-
-    if (!invoiceData.pr) {
-      return {
-        success: false,
-        error: {
-          code: PAYMENT_ERROR_CODES.PAYMENT_FAILED,
-          message: "No invoice returned from LNURL callback",
-        },
-      }
-    }
-
-    // Step 2: Pay the invoice
-    const mutation = `
-      mutation LnInvoicePaymentSend($input: LnInvoicePaymentInput!) {
-        lnInvoicePaymentSend(input: $input) {
-          status
-          errors {
-            message
-            code
-          }
-        }
-      }
-    `
-
-    const variables = {
-      input: {
-        walletId: senderWalletId,
-        paymentRequest: invoiceData.pr,
+  if (!Number.isSafeInteger(amountSats) || amountSats <= 0) {
+    return {
+      success: false,
+      sentSats: 0,
+      error: {
+        code: PAYMENT_ERROR_CODES.PAYMENT_FAILED,
+        message: "Invalid amount: a positive whole number of sats is required",
       },
     }
+  }
 
+  const mutation = `
+    mutation LnurlPaymentSend($input: LnurlPaymentSendInput!) {
+      lnurlPaymentSend(input: $input) {
+        status
+        errors {
+          message
+          code
+        }
+        transaction {
+          settlementAmount
+          settlementFee
+          settlementCurrency
+        }
+      }
+    }
+  `
+
+  const variables = {
+    input: {
+      walletId: senderWalletId,
+      lnurl,
+      amount: amountSats,
+    },
+  }
+
+  try {
     const response = await fetch(getBlinkApiUrl(), {
       method: "POST",
       headers: {
@@ -418,11 +401,12 @@ export async function executeLnurlPayment({
       throw new Error(`Blink API returned ${response.status}`)
     }
 
-    const data: LnInvoiceMutationResponse = await response.json()
+    const data: LnurlMutationResponse = await response.json()
 
     if (data.errors && data.errors.length > 0) {
       return {
         success: false,
+        sentSats: 0,
         error: {
           code: PAYMENT_ERROR_CODES.PAYMENT_FAILED,
           message: data.errors[0].message,
@@ -430,26 +414,67 @@ export async function executeLnurlPayment({
       }
     }
 
-    const result = data.data?.lnInvoicePaymentSend
+    const result = data.data?.lnurlPaymentSend
 
     if (result?.errors?.length && result.errors.length > 0) {
       const error = result.errors[0]
+
+      let errorCode: string = PAYMENT_ERROR_CODES.PAYMENT_FAILED
+      if (error.code === "ROUTE_FINDING_ERROR" || error.message?.includes("route")) {
+        errorCode = PAYMENT_ERROR_CODES.NO_ROUTE
+      } else if (error.code === "INSUFFICIENT_BALANCE") {
+        errorCode = PAYMENT_ERROR_CODES.INSUFFICIENT_BALANCE
+      }
+
       return {
         success: false,
+        sentSats: 0,
         error: {
-          code: error.code || PAYMENT_ERROR_CODES.PAYMENT_FAILED,
+          code: errorCode,
           message: error.message,
         },
       }
     }
 
+    const status = result?.status
+    if (status !== "SUCCESS" && status !== "PENDING") {
+      return {
+        success: false,
+        status,
+        sentSats: 0,
+        error: {
+          code: PAYMENT_ERROR_CODES.PAYMENT_FAILED,
+          message:
+            status === "ALREADY_PAID"
+              ? "Invoice was already paid; no new payment was sent"
+              : `Payment not completed (status: ${status ?? "unknown"})`,
+        },
+      }
+    }
+
+    // settlementAmount is the signed wallet debit including the fee
+    const tx = result?.transaction
+    let sentSats = amountSats
+    let feeSats = 0
+    if (
+      tx?.settlementCurrency === "BTC" &&
+      Number.isFinite(tx.settlementAmount) &&
+      Number.isFinite(tx.settlementFee)
+    ) {
+      feeSats = Math.abs(tx.settlementFee as number)
+      sentSats = Math.max(0, Math.abs(tx.settlementAmount as number) - feeSats)
+    }
+
     return {
       success: true,
-      status: result?.status || "SUCCESS",
+      status,
+      sentSats,
+      feeSats,
     }
   } catch (err: unknown) {
     return {
       success: false,
+      sentSats: 0,
       error: {
         code: PAYMENT_ERROR_CODES.NETWORK_ERROR,
         message: (err as Error).message,
@@ -469,8 +494,10 @@ export async function processPayment({
   validationResult,
 }: ProcessPaymentParams): Promise<PaymentResultWithRecipient> {
   // Validation results from API have flattened structure:
-  // { recipient: "original string", type, normalized, amountSats, memo, lnurlData, ... }
-  const { lnurlData, walletId } = validationResult
+  // { recipient: "original string", type, normalized, amountSats, memo, ... }
+  const { walletId } = validationResult
+  const rowSent = (result: PaymentResult): number =>
+    result.success ? validationResult.amountSats || 0 : 0
 
   // Build recipient object from flattened properties for return value
   const recipient: ParsedRecipient = {
@@ -498,6 +525,7 @@ export async function processPayment({
       return {
         recipient,
         ...result,
+        sentSats: rowSent(result),
       }
     }
 
@@ -515,6 +543,7 @@ export async function processPayment({
       return {
         recipient,
         ...result,
+        sentSats: rowSent(result),
       }
     }
 
@@ -530,15 +559,16 @@ export async function processPayment({
       return {
         recipient,
         ...result,
+        sentSats: rowSent(result),
       }
     }
 
-    // LNURL payment
-    if (validationResult.type === RECIPIENT_TYPES.LNURL && lnurlData) {
+    // LNURL payment: core resolves the LNURL, so client-supplied lnurlData is not used
+    if (validationResult.type === RECIPIENT_TYPES.LNURL) {
       const result = await executeLnurlPayment({
         apiKey,
         senderWalletId,
-        lnurlData,
+        lnurl: validationResult.normalized,
         amountSats: validationResult.amountSats,
       })
 
@@ -652,7 +682,7 @@ export async function executeBatchPayments({
   const failedPayments = results.filter((r) => !r.success)
 
   const totalSent = successfulPayments.reduce(
-    (sum: number, r: PaymentResultWithRecipient) => sum + (r.recipient.amountSats || 0),
+    (sum: number, r: PaymentResultWithRecipient) => sum + (r.sentSats || 0),
     0,
   )
 

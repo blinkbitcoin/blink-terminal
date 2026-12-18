@@ -103,6 +103,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         success: r.success,
         status: r.status,
         feeSats: r.feeSats,
+        sentSats: r.sentSats ?? 0,
         error: r.error,
       })),
       timing: {
