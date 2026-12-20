@@ -47,7 +47,6 @@
     "bech32": "^2.0.0",
     "bolt11": "^1.4.1",
     "crypto-js": "^4.2.0",
-    "js-lnurl": "^0.6.0",
     "jsonwebtoken": "^9.0.0",
     "next": "^15.5.28",
     "nostr-tools": "^2.22.1",
@@ -59,7 +58,7 @@
     "react-dom": "^19.0.0",
     "react-qr-code": "^2.0.18",
     "redis": "^4.7.0",
-    "ws": "^8.18.3",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

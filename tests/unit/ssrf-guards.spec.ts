@@ -208,15 +208,28 @@ describe("batch payments refuse internal targets", () => {
     expect(mockHttpsRequest).not.toHaveBeenCalled()
   })
 
-  it("executeLnurlPayment refuses an internal callback URL", async () => {
+  it("executeLnurlPayment never fetches the LNURL itself, only the Blink API", async () => {
+    rawFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          lnurlPaymentSend: {
+            status: "FAILURE",
+            errors: [{ message: "LNURL service unreachable or not allowed" }],
+          },
+        },
+      }),
+    })
     const result = await executeLnurlPayment({
       apiKey: "k",
       senderWalletId: "w",
-      lnurlData: { callback: "https://10.0.0.5:8080/metrics" },
+      lnurl: encodeLnurl("https://10.0.0.5:8080/metrics"),
       amountSats: 10,
     })
     expect(result.success).toBe(false)
-    expect(rawFetch).not.toHaveBeenCalled()
+    expect(rawFetch).toHaveBeenCalledTimes(1)
+    expect(rawFetch.mock.calls[0][0]).toBe("https://api.blink.sv/graphql")
+    expect(mockLookup).not.toHaveBeenCalled()
     expect(mockHttpsRequest).not.toHaveBeenCalled()
   })
 })
