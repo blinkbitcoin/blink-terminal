@@ -2,8 +2,10 @@ import type { RefObject, KeyboardEvent } from "react"
 
 import type { LocalNWCConnection } from "../lib/hooks/useNWC"
 import type { LocalBlinkAccount } from "../lib/hooks/useProfile"
+import { useTheme } from "../lib/hooks/useTheme"
 
 import { getTransactionLabel, type TransactionRecord } from "./TransactionDetail"
+import TransactionsViewApp, { getLabelColorHex } from "./TransactionsViewApp"
 
 // ============================================================================
 // Types
@@ -25,12 +27,12 @@ interface FilteredStats {
   sendCount: number
 }
 
-interface MonthData {
+export interface MonthData {
   label: string
   transactions: TransactionRecord[]
 }
 
-interface TransactionsViewProps {
+export interface TransactionsViewProps {
   // Data
   transactions: TransactionRecord[]
   filteredTransactions: TransactionRecord[]
@@ -79,26 +81,19 @@ interface TransactionsViewProps {
 // Helper: get label color hex for inline styles
 // ============================================================================
 
-const getLabelColorHex = (color: string): string => {
-  const colorMap: Record<string, string> = {
-    gray: "#6b7280",
-    blue: "#3b82f6",
-    purple: "#a855f7",
-    orange: "#f97316",
-    cyan: "#06b6d4",
-    green: "#22c55e",
-    red: "#ef4444",
-    pink: "#ec4899",
-    amber: "#f59e0b",
-  }
-  return colorMap[color] || "#6b7280"
-}
+// getLabelColorHex lives in TransactionsViewApp so both views share it.
 
 // ============================================================================
 // Component
 // ============================================================================
 
-export default function TransactionsView({
+export default function TransactionsView(props: TransactionsViewProps) {
+  const { isBlinkClassic } = useTheme()
+  if (isBlinkClassic) return <TransactionsViewApp {...props} />
+  return <TransactionsViewRetro {...props} />
+}
+
+function TransactionsViewRetro({
   // Data
   transactions,
   filteredTransactions,

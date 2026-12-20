@@ -9,6 +9,19 @@ import { useState, useEffect, useRef } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
 import NWCClient from "../../lib/nwc/NWCClient"
+import { InfoBox, PrimaryButton } from "../ui/AppStyle"
+import { CopyIcon, WarningIcon } from "../ui/icons"
+
+import {
+  FieldIconButton,
+  SetupError,
+  SetupField,
+  SetupScreen,
+  SetupSpinner,
+  SetupSuccess,
+  setupInputClass,
+  setupTextareaClass,
+} from "./AppSetupParts"
 
 interface NWCWalletInfo {
   pubkey: string
@@ -28,7 +41,7 @@ interface NWCSetupProps {
 }
 
 export default function NWCSetup({ onComplete, onCancel }: NWCSetupProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   const [connectionString, setConnectionString] = useState("")
   const [label, setLabel] = useState("")
@@ -137,6 +150,138 @@ export default function NWCSetup({ onComplete, onCancel }: NWCSetupProps) {
   const looksLikeNWC =
     connectionString.trim().toLowerCase().startsWith("nostr+walletconnect://") ||
     connectionString.trim().toLowerCase().startsWith("nostrnwc://")
+
+  if (isBlinkClassic) {
+    // App style (Blink themes). Same validation, handlers and copy as below.
+    // One primary action: validate first, then connect.
+    return (
+      <SetupScreen
+        title="Connect Blink via NWC"
+        subtitle="Connect your Blink wallet using Nostr Wallet Connect"
+        onBack={onCancel}
+        onSubmit={handleSubmit}
+        footer={
+          walletInfo ? (
+            <PrimaryButton type="submit" disabled={validating}>
+              Connect Wallet
+            </PrimaryButton>
+          ) : validating ? (
+            <PrimaryButton disabled>
+              <SetupSpinner onAccent />
+              Connecting to wallet...
+            </PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={handleValidateClick} disabled={!looksLikeNWC}>
+              Validate Connection
+            </PrimaryButton>
+          )
+        }
+      >
+        <SetupField
+          label="NWC Connection String"
+          hint="Get this from your Blink wallet app at blink.sv"
+          trailing={
+            <FieldIconButton
+              onClick={handlePasteFromClipboard}
+              disabled={pasting}
+              title="Paste from clipboard"
+              className="self-start mt-1"
+            >
+              {pasting ? <SetupSpinner /> : <CopyIcon size={20} />}
+            </FieldIconButton>
+          }
+        >
+          <textarea
+            ref={inputRef}
+            value={connectionString}
+            onChange={handleInputChange}
+            placeholder="nostr+walletconnect://..."
+            rows={3}
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupTextareaClass}
+          />
+        </SetupField>
+
+        <SetupField label="Wallet Name (optional)">
+          <input
+            type="text"
+            value={label}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setLabel(e.target.value)
+            }
+            placeholder="My Lightning Wallet"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        {error && <SetupError>{error}</SetupError>}
+
+        {walletInfo && (
+          <SetupSuccess
+            title="Connection Valid!"
+            lines={[
+              {
+                label: "Wallet:",
+                value: (
+                  <span className="font-mono">
+                    {walletInfo.pubkey.slice(0, 12)}...{walletInfo.pubkey.slice(-12)}
+                  </span>
+                ),
+              },
+              { label: "Relays:", value: `${walletInfo.relays.length} configured` },
+            ]}
+          >
+            <div className="py-3">
+              <div className="text-bk-p4 text-bk-muted mb-1">Capabilities:</div>
+              <div className="flex flex-wrap gap-1">
+                {walletInfo.capabilities.slice(0, 5).map((cap: string, i: number) => (
+                  <span
+                    key={i}
+                    className="px-2 py-[2px] rounded-full bg-bk-pressed text-bk-p4 text-bk-text"
+                  >
+                    {cap}
+                  </span>
+                ))}
+                {walletInfo.capabilities.length > 5 && (
+                  <span className="px-2 py-[2px] rounded-full bg-bk-pressed text-bk-p4 text-bk-muted">
+                    +{walletInfo.capabilities.length - 5} more
+                  </span>
+                )}
+              </div>
+            </div>
+          </SetupSuccess>
+        )}
+
+        <div>
+          <div className="text-bk-p3 text-bk-muted mb-2">
+            Important: Blink Wallets Only
+          </div>
+          <InfoBox icon={<WarningIcon size={18} className="text-bk-warning" />}>
+            <strong>Only Blink NWC wallets are supported.</strong> This ensures zero-fee
+            internal transfers. External Lightning wallets would incur routing fees that
+            are difficult to account for properly.
+          </InfoBox>
+          <p className="mt-3 text-bk-p4 text-bk-muted">
+            Get your NWC connection string from{" "}
+            <a
+              href="https://blink.sv"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-bk-accent font-bold"
+            >
+              blink.sv
+            </a>{" "}
+            → Settings → Nostr Wallet Connect
+          </p>
+        </div>
+      </SetupScreen>
+    )
+  }
 
   return (
     <div

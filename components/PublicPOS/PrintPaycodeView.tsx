@@ -6,6 +6,8 @@ import { getAppUrl, getEnvironment, getLnAddressDomain } from "../../lib/config/
 import { usePublicPOSValidation } from "../../lib/hooks/usePublicPOSValidation"
 import { useTheme } from "../../lib/hooks/useTheme"
 import { buildStaticPaycode } from "../../lib/paycode-lnurl"
+import { InfoBox, PrimaryButton, ScreenHeader, SecondaryButton } from "../ui/AppStyle"
+import { InfoIcon } from "../ui/icons"
 
 // Bitcoin logo (orange-ring ₿) embedded in the QR center, matching the
 // pay.blink.sv printable paycode.
@@ -104,19 +106,11 @@ export default function PrintPaycodeView({
     [username, lnAddressDomain, appUrl],
   )
 
-  const bgClasses =
-    theme === "blink-classic-dark"
-      ? "bg-black"
-      : theme === "blink-classic-light"
-        ? "bg-white"
-        : "bg-white dark:bg-black"
+  const isBlinkClassic = theme === "blink-classic-dark" || theme === "blink-classic-light"
 
-  const headerClasses =
-    theme === "blink-classic-dark"
-      ? "bg-black border-b border-blink-classic-border"
-      : theme === "blink-classic-light"
-        ? "bg-white border-b border-blink-classic-border-light"
-        : "bg-gray-50 dark:bg-blink-dark shadow dark:shadow-black"
+  // Blink themes use the app-style tokens; the retro themes keep their look.
+  const bgClasses = isBlinkClassic ? "bg-bk-bg" : "bg-white dark:bg-black"
+  const headerClasses = "bg-gray-50 dark:bg-blink-dark shadow dark:shadow-black"
 
   const copyLnurl = async () => {
     // Clipboard API is unavailable in non-secure contexts / some in-app
@@ -164,161 +158,245 @@ export default function PrintPaycodeView({
 
   // In overlay mode (onBack provided) cover the host dashboard with a
   // full-screen fixed layer; on the standalone route flow with the page.
+  // Blink themes lay the screen out as a column so the actions sit at the
+  // bottom of the screen, as in the app.
+  const layoutClasses = isBlinkClassic ? "flex flex-col" : ""
   const containerClasses = onBack
-    ? `fixed inset-0 z-50 overflow-y-auto ${bgClasses}`
-    : `min-h-screen ${bgClasses}`
+    ? `fixed inset-0 z-50 overflow-y-auto ${bgClasses} ${layoutClasses}`
+    : `min-h-screen ${bgClasses} ${layoutClasses}`
 
   return (
     <div
       className={containerClasses}
       style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
     >
-      {/* Header (hidden when printing) — Back + title */}
-      <header className={`${headerClasses} sticky top-0 z-40 print:hidden`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <button
-              onClick={handleBack}
-              className="flex items-center text-gray-700 dark:text-white hover:text-blink-orange dark:hover:text-blink-orange focus:outline-none"
-              aria-label="Back"
-            >
-              <span className="text-2xl mr-2">‹</span>
-              <span className="text-lg">Back</span>
-            </button>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white">{title}</h1>
-            <div className="w-16" />
-          </div>
-        </div>
-      </header>
+      {/* App-style header (Blink themes) */}
+      {isBlinkClassic && (
+        <header className="sticky top-0 z-40 print:hidden">
+          <ScreenHeader title={title} onBack={handleBack} />
+        </header>
+      )}
 
-      {/* On-screen content (hidden when printing) */}
-      <main className="max-w-md mx-auto px-4 py-6 print:hidden">
-        {validating ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-2 border-blink-orange border-t-transparent" />
-            <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
-              Checking username…
-            </p>
-          </div>
-        ) : validationError ? (
-          <div className="py-12 text-center space-y-3">
-            <p className="text-lg font-semibold text-red-600 dark:text-red-400">
-              {validationError.message}
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              {validationError.suggestion}
-            </p>
-          </div>
-        ) : (
-          <div className="text-center space-y-6">
-            {/* Lightning Address Header */}
-            <div>
-              <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                Pay {paycode.lightningAddress}
-              </p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                Display this static QR code online or in person to allow anybody to pay{" "}
-                {username.toLowerCase()}.
-              </p>
+      {/* App-style content (Blink themes). Same data and actions as below. */}
+      {isBlinkClassic && (
+        <main className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col print:hidden">
+          {validating ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-2 border-bk-accent border-t-transparent" />
+              <p className="mt-4 text-bk-p3 text-bk-muted">Checking username…</p>
             </div>
+          ) : validationError ? (
+            <div className="py-12 text-center space-y-3">
+              <p className="text-bk-h2 font-bold text-bk-error">
+                {validationError.message}
+              </p>
+              <p className="text-bk-p3 text-bk-muted">{validationError.suggestion}</p>
+            </div>
+          ) : (
+            <div className="flex-1 text-center flex flex-col gap-4 pt-2">
+              <div>
+                <p className="text-bk-h2 font-bold text-bk-text">
+                  Pay {paycode.lightningAddress}
+                </p>
+                <p className="text-bk-p3 text-bk-muted mt-2">
+                  Display this static QR code online or in person to allow anybody to pay{" "}
+                  {username.toLowerCase()}.
+                </p>
+              </div>
 
-            {/* QR Code (Bitcoin logo embedded in center) */}
-            <div className="flex justify-center">
-              <div className="bg-white p-4 rounded-lg border border-gray-200 dark:border-gray-700">
-                <QRCodeSVG
-                  value={paycode.qrValue}
-                  size={256}
-                  bgColor="#ffffff"
-                  fgColor="#000000"
-                  level="H"
-                  imageSettings={qrImageSettings(256)}
-                />
+              <div className="flex justify-center">
+                <div className="bg-white p-4 rounded-xl">
+                  <QRCodeSVG
+                    value={paycode.qrValue}
+                    size={214}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
+                    level="H"
+                    imageSettings={qrImageSettings(214)}
+                  />
+                </div>
+              </div>
+
+              <InfoBox
+                icon={<InfoIcon size={18} className="text-bk-accent" />}
+                className="text-left"
+              >
+                <strong>Having trouble scanning?</strong> Some wallets don&apos;t support
+                static QR codes. Scan with your phone&apos;s camera app to open a webpage
+                for creating a fresh invoice.
+              </InfoBox>
+
+              <div className="mt-auto flex flex-col gap-1 pt-4">
+                <PrimaryButton onClick={() => window.print()}>
+                  Print QR code
+                </PrimaryButton>
+                <SecondaryButton onClick={generatePdf} disabled={generatingPdf}>
+                  {generatingPdf ? "Generating PDF…" : "Download PDF"}
+                </SecondaryButton>
+                <SecondaryButton onClick={copyLnurl}>
+                  {copied ? "Copied!" : "Copy paycode LNURL"}
+                </SecondaryButton>
+                {pdfError && (
+                  <p role="alert" className="text-bk-p3 text-bk-error">
+                    {pdfError}
+                  </p>
+                )}
               </div>
             </div>
+          )}
+        </main>
+      )}
 
-            {/* Troubleshooting Note (neutral) */}
-            <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-800">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                <strong className="text-gray-800 dark:text-gray-200">
-                  Having trouble scanning?
-                </strong>{" "}
-                Some wallets don&apos;t support static QR codes. Scan with your
-                phone&apos;s camera app to open a webpage for creating a fresh invoice.
-              </p>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="space-y-3">
-              {/* Print (primary — single orange accent) */}
+      {/* Header (hidden when printing) — Back + title */}
+      {!isBlinkClassic && (
+        <header className={`${headerClasses} sticky top-0 z-40 print:hidden`}>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between h-16">
               <button
-                onClick={() => window.print()}
-                className="w-full py-3 bg-blink-orange hover:bg-orange-600 text-white rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2"
+                onClick={handleBack}
+                className="flex items-center text-gray-700 dark:text-white hover:text-blink-orange dark:hover:text-blink-orange focus:outline-none"
+                aria-label="Back"
               >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-                  />
-                </svg>
-                Print QR Code
+                <span className="text-2xl mr-2">‹</span>
+                <span className="text-lg">Back</span>
               </button>
-
-              {/* Download PDF (secondary — neutral) */}
-              <button
-                onClick={generatePdf}
-                disabled={generatingPdf}
-                className="w-full py-3 rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2 border border-gray-300 text-gray-800 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-              >
-                {generatingPdf ? (
-                  <>
-                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-gray-500 border-t-transparent" />
-                    Generating PDF…
-                  </>
-                ) : (
-                  <>
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                    Download PDF
-                  </>
-                )}
-              </button>
-
-              {/* Copy LNURL (secondary — neutral) */}
-              <button
-                onClick={copyLnurl}
-                className="w-full py-3 rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2 border border-gray-300 text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-              >
-                {copied ? "Copied!" : "Copy Paycode LNURL"}
-              </button>
-
-              {/* Inline PDF error (replaces alert) */}
-              {pdfError && (
-                <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-                  {pdfError}
-                </p>
-              )}
+              <h1 className="text-xl font-bold text-gray-900 dark:text-white">{title}</h1>
+              <div className="w-16" />
             </div>
           </div>
-        )}
-      </main>
+        </header>
+      )}
+
+      {/* On-screen content (hidden when printing) */}
+      {!isBlinkClassic && (
+        <main className="max-w-md mx-auto px-4 py-6 print:hidden">
+          {validating ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-2 border-blink-orange border-t-transparent" />
+              <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
+                Checking username…
+              </p>
+            </div>
+          ) : validationError ? (
+            <div className="py-12 text-center space-y-3">
+              <p className="text-lg font-semibold text-red-600 dark:text-red-400">
+                {validationError.message}
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {validationError.suggestion}
+              </p>
+            </div>
+          ) : (
+            <div className="text-center space-y-6">
+              {/* Lightning Address Header */}
+              <div>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                  Pay {paycode.lightningAddress}
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+                  Display this static QR code online or in person to allow anybody to pay{" "}
+                  {username.toLowerCase()}.
+                </p>
+              </div>
+
+              {/* QR Code (Bitcoin logo embedded in center) */}
+              <div className="flex justify-center">
+                <div className="bg-white p-4 rounded-lg border border-gray-200 dark:border-gray-700">
+                  <QRCodeSVG
+                    value={paycode.qrValue}
+                    size={256}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
+                    level="H"
+                    imageSettings={qrImageSettings(256)}
+                  />
+                </div>
+              </div>
+
+              {/* Troubleshooting Note (neutral) */}
+              <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-800">
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  <strong className="text-gray-800 dark:text-gray-200">
+                    Having trouble scanning?
+                  </strong>{" "}
+                  Some wallets don&apos;t support static QR codes. Scan with your
+                  phone&apos;s camera app to open a webpage for creating a fresh invoice.
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-3">
+                {/* Print (primary — single orange accent) */}
+                <button
+                  onClick={() => window.print()}
+                  className="w-full py-3 bg-blink-orange hover:bg-orange-600 text-white rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2"
+                >
+                  <svg
+                    className="w-5 h-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                    />
+                  </svg>
+                  Print QR Code
+                </button>
+
+                {/* Download PDF (secondary — neutral) */}
+                <button
+                  onClick={generatePdf}
+                  disabled={generatingPdf}
+                  className="w-full py-3 rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2 border border-gray-300 text-gray-800 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  {generatingPdf ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-2 border-gray-500 border-t-transparent" />
+                      Generating PDF…
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="w-5 h-5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                        />
+                      </svg>
+                      Download PDF
+                    </>
+                  )}
+                </button>
+
+                {/* Copy LNURL (secondary — neutral) */}
+                <button
+                  onClick={copyLnurl}
+                  className="w-full py-3 rounded-lg text-base font-medium transition-colors flex items-center justify-center gap-2 border border-gray-300 text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  {copied ? "Copied!" : "Copy Paycode LNURL"}
+                </button>
+
+                {/* Inline PDF error (replaces alert) */}
+                {pdfError && (
+                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                    {pdfError}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      )}
 
       {/* Print-only poster: large centered QR on white, shown only in print. */}
       {!validating && !validationError && (

@@ -8,7 +8,7 @@
  * - In-app key generation with password protection
  */
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react"
 
 import {
   getEnvironment,
@@ -21,6 +21,23 @@ import { useNostrAuth } from "../../lib/hooks/useNostrAuth"
 import { useTheme } from "../../lib/hooks/useTheme"
 import NostrAuthService from "../../lib/nostr/NostrAuthService"
 import { AUTH_VERSION_FULL, logAuth, logAuthError } from "../../lib/version"
+import {
+  BlinkMark,
+  Card,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+} from "../ui/AppStyle"
+import {
+  CheckCircleIcon,
+  InfoIcon,
+  KeyIcon,
+  LightningIcon,
+  LockIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 import NostrConnectModal from "./NostrConnectModal"
 
@@ -34,8 +51,13 @@ interface DiagnosticResultsDisplay {
   error?: string
 }
 
-export default function NostrLoginForm() {
-  const { darkMode: _darkMode } = useTheme()
+interface NostrLoginFormProps {
+  /** Blink themes: rendered at the bottom of the screen, under "What is Nostr?". */
+  footer?: ReactNode
+}
+
+export default function NostrLoginForm({ footer }: NostrLoginFormProps = {}) {
+  const { isBlinkClassic } = useTheme()
   const {
     loading,
     error,
@@ -472,6 +494,19 @@ export default function NostrLoginForm() {
 
   const displayError = localError || error
 
+  if ((loading || checkingReturn) && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-bk-bg">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-4 border-bk-accent border-t-transparent mx-auto"></div>
+          <p className="mt-4 text-bk-p3 text-bk-muted">
+            {checkingReturn ? "Completing sign-in..." : "Checking authentication..."}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   if (loading || checkingReturn) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -486,6 +521,68 @@ export default function NostrLoginForm() {
   }
 
   // v24: Manual Step 2 View - Show when pubkey obtained, waiting for user to tap to continue signing
+  if (awaitingStep2 && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <div className="flex-1 w-full max-w-md mx-auto px-5 pt-16 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col">
+          <div className="text-center flex flex-col items-center">
+            <CheckCircleIcon size={72} className="text-bk-success" />
+            <h1 className="mt-4 text-bk-h1 font-bold text-bk-text">
+              Identity Confirmed!
+            </h1>
+            <p className="mt-2 text-bk-p2 text-bk-text-2">Step 1 of 2 complete</p>
+            {step1Pubkey && (
+              <p className="mt-1 text-bk-p4 text-bk-muted font-mono">
+                {step1Pubkey.substring(0, 8)}...
+                {step1Pubkey.substring(step1Pubkey.length - 8)}
+              </p>
+            )}
+          </div>
+
+          <InfoBox
+            className="mt-8"
+            icon={<InfoIcon size={18} className="text-bk-accent" />}
+          >
+            <strong>Almost there!</strong> Amber has confirmed your identity. Now tap the
+            button below to sign in securely.
+          </InfoBox>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton onClick={handleContinueToAmber} disabled={signingIn}>
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Opening Amber...
+                </>
+              ) : (
+                "Continue to Amber"
+              )}
+            </PrimaryButton>
+
+            {displayError && (
+              <div
+                role="alert"
+                className="mt-2 rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                <p>{displayError}</p>
+                <p className="mt-1 text-bk-p4">Tap the button above to try again</p>
+              </div>
+            )}
+
+            <SecondaryButton onClick={handleCancelStep2} disabled={signingIn}>
+              Cancel and start over
+            </SecondaryButton>
+
+            <p className="text-center text-bk-p4 text-bk-muted">
+              Having trouble? Make sure Amber is installed and try tapping the button
+              above.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (awaitingStep2) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -625,6 +722,79 @@ export default function NostrLoginForm() {
   }
 
   // Create Account View
+  if (authMode === "create" && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <ScreenHeader
+          title="Create New Account"
+          onBack={handleBackToMain}
+          backLabel="Back to sign-in options"
+        />
+        <form
+          onSubmit={handleCreateAccount}
+          className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col"
+        >
+          <p className="text-bk-p2 text-bk-text-2">
+            Your private key will be encrypted with this password
+          </p>
+
+          <div className="mt-6 flex flex-col gap-4">
+            <AppPasswordField
+              id="password"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              placeholder="Enter a strong password"
+              minLength={8}
+              autoFocus
+              autoComplete="new-password"
+              hint="Minimum 8 characters"
+            />
+            <AppPasswordField
+              id="confirmPassword"
+              label="Confirm Password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              placeholder="Confirm your password"
+              minLength={8}
+              autoComplete="new-password"
+            />
+
+            {displayError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                {displayError}
+              </div>
+            )}
+
+            <InfoBox icon={<WarningIcon size={18} className="text-bk-warning" />}>
+              <strong>Important:</strong> Remember your password! It&apos;s the only way
+              to access your account. We cannot recover it.
+            </InfoBox>
+          </div>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton
+              type="submit"
+              disabled={signingIn || password.length < 8 || password !== confirmPassword}
+            >
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Creating Account...
+                </>
+              ) : (
+                "Create Account"
+              )}
+            </PrimaryButton>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   if (authMode === "create") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -768,6 +938,58 @@ export default function NostrLoginForm() {
   }
 
   // Password Sign-In View (returning users)
+  if (authMode === "password" && isBlinkClassic) {
+    return (
+      <div className="min-h-[100dvh] bg-bk-bg flex flex-col">
+        <ScreenHeader
+          title="Welcome Back"
+          onBack={handleBackToMain}
+          backLabel="Back to sign-in options"
+        />
+        <form
+          onSubmit={handlePasswordSignIn}
+          className="flex-1 w-full max-w-md mx-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col"
+        >
+          <p className="text-bk-p2 text-bk-text-2">Enter your password to sign in</p>
+
+          <div className="mt-6 flex flex-col gap-4">
+            <AppPasswordField
+              id="loginPassword"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              placeholder="Enter your password"
+              autoFocus
+              autoComplete="current-password"
+            />
+
+            {displayError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                {displayError}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <PrimaryButton type="submit" disabled={signingIn || !password}>
+              {signingIn ? (
+                <>
+                  <ButtonSpinner />
+                  Signing In...
+                </>
+              ) : (
+                "Sign In"
+              )}
+            </PrimaryButton>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   if (authMode === "password") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-black">
@@ -879,20 +1101,29 @@ export default function NostrLoginForm() {
   // Main View (default)
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-black">
+    <div
+      className={
+        isBlinkClassic
+          ? "min-h-[100dvh] bg-bk-bg flex flex-col"
+          : "min-h-screen bg-gray-50 dark:bg-black"
+      }
+    >
       {/* Fixed header with logo like dashboard - TAP 5 TIMES FOR DEBUG */}
-      <div className="px-4 py-4" onClick={handleLogoTap} data-testid="app-logo">
-        <img
-          src="/logos/blink-icon-light.svg"
-          alt="Blink"
-          className="h-12 w-12 dark:hidden"
-        />
-        <img
-          src="/logos/blink-icon-dark.svg"
-          alt="Blink"
-          className="h-12 w-12 hidden dark:block"
-        />
-      </div>
+      {/* Blink themes: the centred mark below is the debug tap target. */}
+      {!isBlinkClassic && (
+        <div className="px-4 py-4" onClick={handleLogoTap} data-testid="app-logo">
+          <img
+            src="/logos/blink-icon-light.svg"
+            alt="Blink"
+            className="h-12 w-12 dark:hidden"
+          />
+          <img
+            src="/logos/blink-icon-dark.svg"
+            alt="Blink"
+            className="h-12 w-12 hidden dark:block"
+          />
+        </div>
+      )}
 
       {/* Debug Panel - shown after 5 logo taps */}
       {showDebugPanel && (
@@ -1063,283 +1294,151 @@ export default function NostrLoginForm() {
         </div>
       )}
 
-      <div className="flex items-center justify-center min-h-[calc(100vh-80px)]">
-        <div className="max-w-md w-full space-y-8 p-8">
-          {/* Logo */}
-          <div className="text-center">
-            {/* Terminal-style ASCII logo */}
-            <div className="mb-8 mt-4 flex justify-center">
-              {/* ASCII art text - centered */}
-              <pre className="font-mono text-[13px] sm:text-base leading-tight text-purple-600 dark:text-purple-400 text-left">
-                {`╔╗ ╦  ╦╔╗╔╦╔═  ╔╗ ╦╔╦╗╔═╗╔═╗╦╔╗╔
-╠╩╗║  ║║║║╠╩╗  ╠╩╗║ ║ ║  ║ ║║║║║
-╚═╝╩═╝╩╝╚╝╩ ╩  ╚═╝╩ ╩ ╚═╝╚═╝╩╝╚╝
-      ╔╦╗╔═╗╦═╗╔╦╗╦╔╗╔╔═╗╦
-       ║ ║╣ ╠╦╝║║║║║║║╠═╣║
-       ╩ ╚═╝╩╚═╩ ╩╩╝╚╝╩ ╩╩═╝`}
-              </pre>
+      {isBlinkClassic ? (
+        <div className="flex-1 w-full max-w-md mx-auto px-5 pt-12 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col">
+          <div className="text-center flex flex-col items-center">
+            <div
+              onClick={handleLogoTap}
+              data-testid="app-logo"
+              className="cursor-default"
+            >
+              <BlinkMark size={60} />
             </div>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            <h1 className="mt-4 text-bk-h1 font-bold text-bk-text">Blink Terminal</h1>
+            <p className="mt-2 text-bk-p2 text-bk-text-2">
               Sign in with your Nostr identity
             </p>
           </div>
 
-          {/* Sign-in Methods */}
-          <div className="space-y-4">
+          <div className="mt-6 flex flex-col gap-3">
             {/* Password Sign-In (if account exists) — gated: Nostr-only by default */}
             {isPasswordAuthEnabled() && hasStoredAccount && (
               <>
-                <button
+                <PrimaryButton
                   onClick={() => setAuthMode("password")}
                   disabled={signingIn}
-                  className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
-                  <svg
-                    className="w-6 h-6 mr-3"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                    />
-                  </svg>
                   Sign in with Password
-                </button>
-
-                {/* Divider */}
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-gray-300 dark:border-gray-700"></div>
-                  </div>
-                  <div className="relative flex justify-center text-sm">
-                    <span className="px-2 bg-gray-50 dark:bg-black text-gray-500">
-                      or use another method
-                    </span>
-                  </div>
-                </div>
+                </PrimaryButton>
+                <p className="text-center text-bk-p3 text-bk-muted">
+                  or use another method
+                </p>
               </>
             )}
 
-            {/* v56: Nostr Connect - Available for ALL platforms */}
-            {/* Desktop: Shows QR code to scan with mobile signer (nsec.app, Amber, etc.) */}
-            {/* Mobile: Opens signer app directly via NIP-46 relay connection */}
-            <button
-              onClick={handleNostrConnectSignIn}
-              disabled={signingIn}
-              className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-gradient-to-r from-purple-500 to-violet-600 hover:from-purple-600 hover:to-violet-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg"
-            >
-              <svg
-                className="w-6 h-6 mr-3"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                />
-              </svg>
+            <PrimaryButton onClick={handleNostrConnectSignIn} disabled={signingIn}>
               {isMobile ? "Connect with Nostr Connect" : "Connect with Remote Signer"}
-            </button>
+            </PrimaryButton>
 
             {/* Extension Sign-In (Desktop) */}
             {hasExtension && (
-              <button
-                onClick={handleExtensionSignIn}
-                disabled={signingIn}
-                className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {signingIn ? (
-                  <>
-                    <svg
-                      className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    Connecting...
-                  </>
-                ) : (
-                  <>
-                    <svg
-                      className="w-6 h-6 mr-3"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                      />
-                    </svg>
-                    Sign in with Extension
-                  </>
-                )}
-              </button>
+              <Card>
+                <Row
+                  icon={<KeyIcon size={20} className="text-bk-accent" />}
+                  title={signingIn ? "Connecting..." : "Sign in with Extension"}
+                  chevron
+                  onClick={handleExtensionSignIn}
+                  disabled={signingIn}
+                />
+              </Card>
             )}
 
             {/* Show extension install hint if not available on desktop */}
             {!hasExtension && !isMobile && !hasStoredAccount && (
-              <div className="text-center p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
-                <p className="text-sm text-blue-700 dark:text-blue-300">
-                  &#128161; Use &quot;Connect with Remote Signer&quot; above to scan a QR
-                  code with your mobile signer app, or install a browser extension like{" "}
+              <>
+                <p className="text-bk-p3 text-bk-text">
+                  Use &quot;Connect with Remote Signer&quot; above to scan a QR code with
+                  your mobile signer app, or install a browser extension like:
+                </p>
+                <Card>
                   <a
                     href="https://keys.band"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium underline hover:text-blue-800 dark:hover:text-blue-200"
+                    className="block"
                   >
-                    keys.band
-                  </a>{" "}
-                  or{" "}
+                    <Row
+                      icon={<KeyIcon size={20} className="text-bk-accent" />}
+                      title="keys.band"
+                      subtitle="Browser extension"
+                      chevron
+                    />
+                  </a>
                   <a
                     href="https://getalby.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium underline hover:text-blue-800 dark:hover:text-blue-200"
+                    className="block"
                   >
-                    Alby
+                    <Row
+                      icon={<LightningIcon size={20} className="text-bk-accent" />}
+                      title="Alby"
+                      subtitle="Browser extension"
+                      chevron
+                    />
                   </a>
-                </p>
-              </div>
+                </Card>
+              </>
             )}
 
             {/* v30: NIP-55 Offline signing - collapsible advanced option for Android */}
             {isAndroid && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 list-none flex items-center justify-center gap-1 py-2">
-                  <svg
-                    className="w-4 h-4 transition-transform details-open:rotate-90"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M9 5l7 7-7 7"
-                    />
-                  </svg>
-                  <span>Offline signing (NIP-55)</span>
+              <details className="rounded-xl bg-bk-surface px-[14px]">
+                <summary className="cursor-pointer list-none py-[14px] text-bk-p2 text-bk-text">
+                  Offline signing (NIP-55)
                 </summary>
-                <div className="mt-2 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700">
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-3 text-center">
+                <div className="pb-[14px]">
+                  <p className="text-bk-p4 text-bk-muted mb-3">
                     Use NIP-55 URL scheme signing if you don&apos;t have internet access.
                     Requires Amber signer app.
                   </p>
-                  <button
+                  <SecondaryButton
                     onClick={handleExternalSignerSignIn}
                     disabled={signingIn}
-                    className="group relative w-full flex justify-center items-center py-3 px-4 border border-amber-400 dark:border-amber-500 text-base font-medium rounded-lg text-amber-600 dark:text-amber-400 bg-transparent hover:bg-amber-50 dark:hover:bg-amber-900/20 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
-                    {signingIn ? (
-                      <>
-                        <svg
-                          className="animate-spin -ml-1 mr-2 h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          ></circle>
-                          <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                          ></path>
-                        </svg>
-                        Opening Signer...
-                      </>
-                    ) : (
-                      <>
-                        <svg
-                          className="w-5 h-5 mr-2"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"
-                          />
-                        </svg>
-                        Sign in with NIP-55
-                      </>
-                    )}
-                  </button>
+                    {signingIn ? "Opening Signer..." : "Sign in with NIP-55"}
+                  </SecondaryButton>
                 </div>
               </details>
             )}
 
             {/* Create New Account Button — gated: Nostr-only by default */}
             {isPasswordAuthEnabled() && (
-              <button
-                onClick={() => setAuthMode("create")}
-                disabled={signingIn}
-                className="group relative w-full flex justify-center items-center py-4 px-6 border-2 border-emerald-500 text-lg font-medium rounded-xl text-emerald-600 dark:text-emerald-400 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <svg
-                  className="w-6 h-6 mr-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                  />
-                </svg>
+              <SecondaryButton onClick={() => setAuthMode("create")} disabled={signingIn}>
                 Create New Account
-              </button>
+              </SecondaryButton>
             )}
 
             {/* Android hint */}
             {isAndroid && (
-              <p className="text-xs text-center text-gray-500 dark:text-gray-400">
+              <p className="text-center text-bk-p4 text-bk-muted">
                 Works with{" "}
                 <a
                   href="https://github.com/greenart7c3/Amber"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-purple-600 dark:text-purple-400 underline"
+                  className="text-bk-accent underline"
                 >
                   Amber
                 </a>{" "}
                 signer app
               </p>
             )}
+
+            {/* Error Display */}
+            {displayError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error"
+              >
+                {displayError}
+              </div>
+            )}
+
+            <InfoBox icon={<LockIcon size={18} className="text-bk-accent" />}>
+              Your credentials are encrypted and stored locally. After signing in,
+              you&apos;ll connect your Blink account.
+            </InfoBox>
           </div>
 
           {/* v32: Nostr Connect Modal - handles full sign-in flow with progress UI */}
@@ -1351,30 +1450,13 @@ export default function NostrLoginForm() {
             />
           )}
 
-          {/* Error Display */}
-          {displayError && (
-            <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-              <p className="text-sm text-red-600 dark:text-red-400">{displayError}</p>
-            </div>
-          )}
-
-          {/* Info Section */}
-          <div className="mt-8 text-center space-y-2">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              &#128272; Your credentials are encrypted and stored locally
-            </p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              After signing in, you&apos;ll connect your Blink account
-            </p>
-          </div>
-
-          {/* What is Nostr? */}
-          <div className="mt-6 text-center">
-            <details className="text-left">
-              <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
+          {/* Bottom actions */}
+          <div className="mt-auto pt-6 flex flex-col gap-1">
+            <details className="group">
+              <summary className="list-none cursor-pointer w-full h-[50px] flex items-center justify-center text-bk-button font-bold text-bk-accent">
                 What is Nostr?
               </summary>
-              <div className="mt-2 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg text-sm text-gray-600 dark:text-gray-300">
+              <div className="mb-2 rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-text-2 text-left">
                 <p>
                   Nostr is a decentralized protocol for identity and communication. Your
                   Nostr identity (public key) acts as your login across many apps.
@@ -1396,9 +1478,404 @@ export default function NostrLoginForm() {
                 )}
               </div>
             </details>
+            {footer}
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center justify-center min-h-[calc(100vh-80px)]">
+          <div className="max-w-md w-full space-y-8 p-8">
+            {/* Logo */}
+            <div className="text-center">
+              {/* Terminal-style ASCII logo */}
+              <div className="mb-8 mt-4 flex justify-center">
+                {/* ASCII art text - centered */}
+                <pre className="font-mono text-[13px] sm:text-base leading-tight text-purple-600 dark:text-purple-400 text-left">
+                  {`╔╗ ╦  ╦╔╗╔╦╔═  ╔╗ ╦╔╦╗╔═╗╔═╗╦╔╗╔
+╠╩╗║  ║║║║╠╩╗  ╠╩╗║ ║ ║  ║ ║║║║║
+╚═╝╩═╝╩╝╚╝╩ ╩  ╚═╝╩ ╩ ╚═╝╚═╝╩╝╚╝
+      ╔╦╗╔═╗╦═╗╔╦╗╦╔╗╔╔═╗╦
+       ║ ║╣ ╠╦╝║║║║║║║╠═╣║
+       ╩ ╚═╝╩╚═╩ ╩╩╝╚╝╩ ╩╩═╝`}
+                </pre>
+              </div>
+              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                Sign in with your Nostr identity
+              </p>
+            </div>
+
+            {/* Sign-in Methods */}
+            <div className="space-y-4">
+              {/* Password Sign-In (if account exists) — gated: Nostr-only by default */}
+              {isPasswordAuthEnabled() && hasStoredAccount && (
+                <>
+                  <button
+                    onClick={() => setAuthMode("password")}
+                    disabled={signingIn}
+                    className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  >
+                    <svg
+                      className="w-6 h-6 mr-3"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                      />
+                    </svg>
+                    Sign in with Password
+                  </button>
+
+                  {/* Divider */}
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-gray-300 dark:border-gray-700"></div>
+                    </div>
+                    <div className="relative flex justify-center text-sm">
+                      <span className="px-2 bg-gray-50 dark:bg-black text-gray-500">
+                        or use another method
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* v56: Nostr Connect - Available for ALL platforms */}
+              {/* Desktop: Shows QR code to scan with mobile signer (nsec.app, Amber, etc.) */}
+              {/* Mobile: Opens signer app directly via NIP-46 relay connection */}
+              <button
+                onClick={handleNostrConnectSignIn}
+                disabled={signingIn}
+                className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-gradient-to-r from-purple-500 to-violet-600 hover:from-purple-600 hover:to-violet-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg"
+              >
+                <svg
+                  className="w-6 h-6 mr-3"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+                  />
+                </svg>
+                {isMobile ? "Connect with Nostr Connect" : "Connect with Remote Signer"}
+              </button>
+
+              {/* Extension Sign-In (Desktop) */}
+              {hasExtension && (
+                <button
+                  onClick={handleExtensionSignIn}
+                  disabled={signingIn}
+                  className="group relative w-full flex justify-center items-center py-4 px-6 border border-transparent text-lg font-medium rounded-xl text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {signingIn ? (
+                    <>
+                      <svg
+                        className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        ></circle>
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        ></path>
+                      </svg>
+                      Connecting...
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="w-6 h-6 mr-3"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                        />
+                      </svg>
+                      Sign in with Extension
+                    </>
+                  )}
+                </button>
+              )}
+
+              {/* Show extension install hint if not available on desktop */}
+              {!hasExtension && !isMobile && !hasStoredAccount && (
+                <div className="text-center p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
+                  <p className="text-sm text-blue-700 dark:text-blue-300">
+                    &#128161; Use &quot;Connect with Remote Signer&quot; above to scan a
+                    QR code with your mobile signer app, or install a browser extension
+                    like{" "}
+                    <a
+                      href="https://keys.band"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline hover:text-blue-800 dark:hover:text-blue-200"
+                    >
+                      keys.band
+                    </a>{" "}
+                    or{" "}
+                    <a
+                      href="https://getalby.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline hover:text-blue-800 dark:hover:text-blue-200"
+                    >
+                      Alby
+                    </a>
+                  </p>
+                </div>
+              )}
+
+              {/* v30: NIP-55 Offline signing - collapsible advanced option for Android */}
+              {isAndroid && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 list-none flex items-center justify-center gap-1 py-2">
+                    <svg
+                      className="w-4 h-4 transition-transform details-open:rotate-90"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M9 5l7 7-7 7"
+                      />
+                    </svg>
+                    <span>Offline signing (NIP-55)</span>
+                  </summary>
+                  <div className="mt-2 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-3 text-center">
+                      Use NIP-55 URL scheme signing if you don&apos;t have internet
+                      access. Requires Amber signer app.
+                    </p>
+                    <button
+                      onClick={handleExternalSignerSignIn}
+                      disabled={signingIn}
+                      className="group relative w-full flex justify-center items-center py-3 px-4 border border-amber-400 dark:border-amber-500 text-base font-medium rounded-lg text-amber-600 dark:text-amber-400 bg-transparent hover:bg-amber-50 dark:hover:bg-amber-900/20 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      {signingIn ? (
+                        <>
+                          <svg
+                            className="animate-spin -ml-1 mr-2 h-4 w-4"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                            ></circle>
+                            <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                            ></path>
+                          </svg>
+                          Opening Signer...
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            className="w-5 h-5 mr-2"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="2"
+                              d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"
+                            />
+                          </svg>
+                          Sign in with NIP-55
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </details>
+              )}
+
+              {/* Create New Account Button — gated: Nostr-only by default */}
+              {isPasswordAuthEnabled() && (
+                <button
+                  onClick={() => setAuthMode("create")}
+                  disabled={signingIn}
+                  className="group relative w-full flex justify-center items-center py-4 px-6 border-2 border-emerald-500 text-lg font-medium rounded-xl text-emerald-600 dark:text-emerald-400 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <svg
+                    className="w-6 h-6 mr-3"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
+                    />
+                  </svg>
+                  Create New Account
+                </button>
+              )}
+
+              {/* Android hint */}
+              {isAndroid && (
+                <p className="text-xs text-center text-gray-500 dark:text-gray-400">
+                  Works with{" "}
+                  <a
+                    href="https://github.com/greenart7c3/Amber"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-purple-600 dark:text-purple-400 underline"
+                  >
+                    Amber
+                  </a>{" "}
+                  signer app
+                </p>
+              )}
+            </div>
+
+            {/* v32: Nostr Connect Modal - handles full sign-in flow with progress UI */}
+            {showNostrConnectModal && (
+              <NostrConnectModal
+                onSuccess={handleNostrConnectSuccess}
+                onCancel={handleNostrConnectClose}
+                signInWithNostrConnect={signInWithNostrConnect}
+              />
+            )}
+
+            {/* Error Display */}
+            {displayError && (
+              <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                <p className="text-sm text-red-600 dark:text-red-400">{displayError}</p>
+              </div>
+            )}
+
+            {/* Info Section */}
+            <div className="mt-8 text-center space-y-2">
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                &#128272; Your credentials are encrypted and stored locally
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                After signing in, you&apos;ll connect your Blink account
+              </p>
+            </div>
+
+            {/* What is Nostr? */}
+            <div className="mt-6 text-center">
+              <details className="text-left">
+                <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
+                  What is Nostr?
+                </summary>
+                <div className="mt-2 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg text-sm text-gray-600 dark:text-gray-300">
+                  <p>
+                    Nostr is a decentralized protocol for identity and communication. Your
+                    Nostr identity (public key) acts as your login across many apps.
+                  </p>
+                  <p className="mt-2">
+                    <strong>Browser extensions</strong> (keys.band, Alby) keep your keys
+                    secure on desktop.
+                  </p>
+                  <p className="mt-2">
+                    <strong>Mobile signers</strong> like Amber (Android) securely manage
+                    your Nostr keys on mobile. For iOS, use the Nostash extension for
+                    Safari.
+                  </p>
+                  {isPasswordAuthEnabled() && (
+                    <p className="mt-2">
+                      <strong>Create New Account</strong> generates a Nostr identity
+                      protected by your password - works everywhere!
+                    </p>
+                  )}
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Blink themes (app style) helpers ────────────────────────────
+
+/** Spinner sized for a PrimaryButton label. */
+function ButtonSpinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="animate-spin rounded-full h-5 w-5 border-2 border-bk-on-accent border-t-transparent"
+    />
+  )
+}
+
+/** Labelled password input in the app style (50px surface field, accent focus border). */
+function AppPasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  minLength,
+  autoFocus,
+  autoComplete,
+  hint,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  minLength?: number
+  autoFocus?: boolean
+  autoComplete: string
+  hint?: string
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-bk-p3 text-bk-text mb-2">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="password"
+        value={value}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full h-[50px] px-[14px] rounded-lg bg-bk-surface border border-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:border-bk-accent focus:outline-none"
+        required
+        minLength={minLength}
+        autoFocus={autoFocus}
+        autoComplete={autoComplete}
+      />
+      {hint && <p className="mt-1 text-bk-p4 text-bk-muted">{hint}</p>}
     </div>
   )
 }

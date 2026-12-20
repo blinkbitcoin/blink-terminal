@@ -3,7 +3,18 @@
  * Extracted from Dashboard.js
  */
 
+import { useTheme } from "../../lib/hooks/useTheme"
 import type { DateRangePreset } from "../../lib/hooks/useTransactionActions"
+import {
+  Card,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  Screen,
+  ScreenHeader,
+  SectionLabel,
+} from "../ui/AppStyle"
+import { ClockIcon, InfoIcon } from "../ui/icons"
 
 interface DateRangeSelectorOverlayProps {
   customDateStart: string
@@ -44,6 +55,142 @@ export default function DateRangeSelectorOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: DateRangeSelectorOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  if (isBlinkClassic) {
+    const today = new Date().toISOString().split("T")[0]
+    const inputClass =
+      "h-12 px-[14px] rounded-lg bg-bk-surface text-bk-p2 text-bk-text border border-transparent focus:border-bk-accent focus:outline-none dark:[color-scheme:dark]"
+    const labelClass = "block text-bk-p3 text-bk-muted mb-1"
+
+    return (
+      <Screen
+        header={
+          <ScreenHeader
+            title="Select Date Range"
+            onBack={() => setShowDateRangeSelector(false)}
+          />
+        }
+        bodyClassName="pt-2"
+        footer={
+          <PrimaryButton
+            onClick={handleCustomDateRange}
+            disabled={!customDateStart || !customDateEnd || loadingMore}
+          >
+            {loadingMore ? (
+              <>
+                <span
+                  className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+                Loading...
+              </>
+            ) : (
+              "Apply Custom Range"
+            )}
+          </PrimaryButton>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {/* Quick Options */}
+          <div>
+            <SectionLabel>Quick Options</SectionLabel>
+            <Card>
+              {getDateRangePresets().map((preset) => (
+                <Row
+                  key={preset.id}
+                  title={preset.label}
+                  subtitle={
+                    <>
+                      {preset.start.toLocaleDateString()}{" "}
+                      {preset.id !== "today" &&
+                        preset.id !== "yesterday" &&
+                        `- ${preset.end.toLocaleDateString()}`}
+                    </>
+                  }
+                  chevron
+                  onClick={() => loadTransactionsForDateRange(preset)}
+                  disabled={loadingMore}
+                />
+              ))}
+            </Card>
+          </div>
+
+          {/* Custom Date Range */}
+          <div>
+            <SectionLabel>Custom Range</SectionLabel>
+            <div className="flex flex-col gap-3">
+              <div>
+                <label className={labelClass}>Start Date</label>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    value={customDateStart}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      setCustomDateStart(e.target.value)
+                    }
+                    max={customDateEnd || today}
+                    className={`${inputClass} flex-1 min-w-0`}
+                  />
+                  {showTimeInputs && (
+                    <input
+                      type="time"
+                      value={customTimeStart}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setCustomTimeStart(e.target.value)
+                      }
+                      className={`${inputClass} w-32 shrink-0`}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>End Date</label>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    value={customDateEnd}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      setCustomDateEnd(e.target.value)
+                    }
+                    min={customDateStart}
+                    max={today}
+                    className={`${inputClass} flex-1 min-w-0`}
+                  />
+                  {showTimeInputs && (
+                    <input
+                      type="time"
+                      value={customTimeEnd}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setCustomTimeEnd(e.target.value)
+                      }
+                      className={`${inputClass} w-32 shrink-0`}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowTimeInputs(!showTimeInputs)}
+                className="self-start flex items-center gap-2 text-bk-p3 font-bold text-bk-accent"
+              >
+                <ClockIcon size={16} />
+                {showTimeInputs ? "Hide time options" : "Add specific times"}
+              </button>
+            </div>
+          </div>
+
+          <InfoBox icon={<InfoIcon size={18} />}>
+            Select a date range to filter and view transactions. You can then export the
+            filtered data using the Export button.
+          </InfoBox>
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div className="min-h-screen">

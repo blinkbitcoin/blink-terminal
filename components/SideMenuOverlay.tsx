@@ -14,6 +14,24 @@ import type { TipProfile } from "../lib/hooks/useTipSettings"
 import type { VoucherWallet } from "../lib/hooks/useVoucherWalletState"
 import { FORMAT_LABELS, type NumberFormatPreference } from "../lib/number-format"
 
+import { Card, Row, ScreenHeader, SectionLabel } from "./ui/AppStyle"
+import {
+  BellIcon,
+  BrushIcon,
+  CardIcon,
+  CurrencyCircleDollarIcon,
+  DownloadIcon,
+  GlobeIcon,
+  ListIconIcon,
+  PercentIcon,
+  QrCodeIcon,
+  ReceiveIcon,
+  SendIcon,
+  SignOutIcon,
+  UserIcon,
+  UsersIcon,
+} from "./ui/icons"
+
 // ============================================================================
 // Component Props
 // ============================================================================
@@ -98,6 +116,245 @@ export default function SideMenuOverlay({
   // Commission % settings (sending-wallet, unrelated to Spark), so the tile
   // stays enabled and only "Tip % Settings" is disabled deeper in.
   const disableTipTile = isSparkLnAddress && !voucherWallet
+
+  if (theme === "blink-classic-dark" || theme === "blink-classic-light") {
+    const receiveWalletLabel = activeNWC
+      ? activeNWC.label
+      : activeNpubCashWallet
+        ? activeNpubCashWallet.label || activeNpubCashWallet.lightningAddress
+        : activeBlinkAccount?.label || activeBlinkAccount?.username || "None"
+    const soundLabel = !soundEnabled
+      ? "None"
+      : soundTheme === "success"
+        ? "Success"
+        : soundTheme === "zelda"
+          ? "Zelda"
+          : soundTheme === "free"
+            ? "Free"
+            : soundTheme === "retro"
+              ? "Retro"
+              : "None"
+    const profileName =
+      authMode === "nostr"
+        ? nostrProfile?.display_name ||
+          nostrProfile?.name ||
+          user?.username ||
+          "Nostr User"
+        : user?.username || "User"
+    const icon = (node: React.ReactNode) => <span className="text-bk-text">{node}</span>
+    const beta = (
+      <span className="px-2 py-[2px] rounded-full bg-bk-accent text-black text-bk-p4 font-bold">
+        Beta
+      </span>
+    )
+    const sparkNote = "Not available for self-custodial Lightning address wallets"
+    return (
+      <div
+        className="fixed inset-0 bg-bk-bg z-50 overflow-y-auto"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <ScreenHeader
+          title="Menu"
+          onBack={() => setSideMenuOpen(false)}
+          className="sticky top-0 z-10"
+        />
+        <div className="max-w-md mx-auto px-5 pt-2 pb-8 flex flex-col gap-4">
+          {/* Profile: opens key management for Nostr users */}
+          <Card>
+            <Row
+              icon={
+                authMode === "nostr" && nostrProfile?.picture ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={nostrProfile.picture}
+                    alt="Profile"
+                    className="w-10 h-10 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="w-10 h-10 rounded-full bg-bk-accent text-black flex items-center justify-center">
+                    <UserIcon size={22} />
+                  </span>
+                )
+              }
+              title={profileName}
+              titleClassName="font-bold"
+              chevron={authMode === "nostr"}
+              onClick={
+                authMode === "nostr"
+                  ? () => {
+                      setShowKeyManagement(true)
+                      setSideMenuOpen(false)
+                    }
+                  : undefined
+              }
+            />
+          </Card>
+
+          <div>
+            <SectionLabel>Wallets</SectionLabel>
+            <Card>
+              <Row
+                icon={icon(<ReceiveIcon size={20} />)}
+                title="Receive wallet"
+                value={receiveWalletLabel}
+                chevron
+                onClick={() => setShowAccountSettings(true)}
+              />
+              <Row
+                icon={icon(<SendIcon size={20} />)}
+                title="Sending wallet"
+                value={
+                  voucherWallet
+                    ? voucherWallet.label ||
+                      String(voucherWallet.username ?? "") ||
+                      "Connected"
+                    : "None"
+                }
+                trailing={beta}
+                chevron
+                onClick={() => setShowVoucherWalletSettings(true)}
+              />
+            </Card>
+          </div>
+
+          <div>
+            <SectionLabel>Preferences</SectionLabel>
+            <Card>
+              <Row
+                icon={icon(<BrushIcon size={20} />)}
+                title="Theme"
+                value={THEME_LABELS[theme]}
+                chevron
+                onClick={() => {
+                  setShowThemeCycle(true)
+                  setSideMenuOpen(false)
+                }}
+              />
+              <Row
+                icon={icon(<CurrencyCircleDollarIcon size={20} />)}
+                title="Display currency"
+                value={displayCurrency}
+                chevron
+                onClick={() => setShowCurrencySettings(true)}
+              />
+              <Row
+                icon={icon(<GlobeIcon size={20} />)}
+                title="Regional"
+                value={FORMAT_LABELS[numberFormat]}
+                chevron
+                onClick={() => setShowRegionalSettings(true)}
+              />
+              {/* Payment Splits - disabled for self-custodial (Spark) wallets */}
+              <Row
+                icon={icon(<UsersIcon size={20} />)}
+                title="Payment splits"
+                subtitle={isSparkLnAddress ? sparkNote : undefined}
+                value={activeSplitProfile?.label || "None"}
+                chevron={!isSparkLnAddress}
+                disabled={isSparkLnAddress}
+                aria-disabled={isSparkLnAddress}
+                onClick={() => {
+                  if (!isSparkLnAddress) setShowTipSettings(true)
+                }}
+              />
+              {/* Tip / Tip & Commission - same Spark rules as the retro tile */}
+              <Row
+                icon={icon(<PercentIcon size={20} />)}
+                title={voucherWallet ? "Tip & Commission Settings" : "Tip Settings"}
+                subtitle={disableTipTile ? sparkNote : undefined}
+                value={activeTipProfile?.name || "Custom"}
+                chevron={!disableTipTile}
+                disabled={disableTipTile}
+                aria-disabled={disableTipTile}
+                onClick={() => {
+                  if (disableTipTile) return
+                  if (voucherWallet) {
+                    setShowPercentSettings(true)
+                  } else {
+                    setShowTipProfileSettings(true)
+                  }
+                }}
+              />
+              <Row
+                icon={icon(<BellIcon size={20} />)}
+                title="Sound effects"
+                value={soundLabel}
+                chevron
+                onClick={() => setShowSoundThemes(true)}
+              />
+            </Card>
+          </div>
+
+          {(activeBlinkAccount?.username ||
+            voucherWallet?.apiKey ||
+            authMode === "nostr") && (
+            <div>
+              <SectionLabel>Tools</SectionLabel>
+              <Card>
+                {activeBlinkAccount?.username && (
+                  <Row
+                    icon={icon(<QrCodeIcon size={20} />)}
+                    title="Paycodes"
+                    chevron
+                    onClick={() => {
+                      setShowPaycode(true)
+                      setSideMenuOpen(false)
+                    }}
+                  />
+                )}
+                {voucherWallet?.apiKey && (
+                  <Row
+                    icon={icon(<ListIconIcon size={20} />)}
+                    title="Batch payments"
+                    chevron
+                    onClick={() => {
+                      setShowBatchPayments(true)
+                      setSideMenuOpen(false)
+                    }}
+                  />
+                )}
+                {authMode === "nostr" && (
+                  <Row
+                    icon={icon(<CardIcon size={20} />)}
+                    title="Boltcards"
+                    trailing={beta}
+                    chevron
+                    onClick={() => {
+                      setShowBoltcards(true)
+                      setSideMenuOpen(false)
+                    }}
+                  />
+                )}
+              </Card>
+            </div>
+          )}
+
+          <Card>
+            {showInstallPrompt && (
+              <Row
+                icon={<DownloadIcon size={20} className="text-bk-accent" />}
+                title="Install App"
+                titleClassName="text-bk-accent"
+                onClick={() => {
+                  handleInstallApp()
+                  setSideMenuOpen(false)
+                }}
+              />
+            )}
+            <Row
+              icon={<SignOutIcon size={20} className="text-bk-error" />}
+              title="Sign out"
+              titleClassName="text-bk-error"
+              onClick={() => {
+                handleLogout()
+                setSideMenuOpen(false)
+              }}
+            />
+          </Card>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>

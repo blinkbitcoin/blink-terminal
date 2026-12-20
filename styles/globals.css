@@ -104,6 +104,51 @@ html.blink-classic-light body {
   background-color: #ffffff;
 }
 
+/* ── App-style design tokens (Blink library theme variables) ──────────────
+   Scoped to the two Blink themes only; Retro Night / Retro Day keep their
+   own styling. Exposed to Tailwind as `bk-*` colours (tailwind.config.js),
+   so a component uses one class per role instead of per-theme ternaries. */
+html.blink-classic-dark {
+  --bk-bg: #000000;
+  --bk-text: #faf9f9;
+  --bk-text-2: #e9e8e8;
+  --bk-muted: #cccccc;
+  --bk-accent: #ffad0d;
+  --bk-on-accent: #000000;
+  --bk-on-bg: #ffffff;
+  --bk-surface: #1d1d1d;
+  --bk-pressed: #2b2b2b;
+  --bk-neutral: #393939;
+  --bk-success: #00a700;
+  --bk-error: #ff5b5b;
+  --bk-warning: #ffc563;
+}
+
+html.blink-classic-light {
+  --bk-bg: #ffffff;
+  --bk-text: #3a3c51;
+  --bk-text-2: #393939;
+  --bk-muted: #8c8c97;
+  --bk-accent: #fc5805;
+  --bk-on-accent: #ffffff;
+  --bk-on-bg: #000000;
+  --bk-surface: #ececee;
+  --bk-pressed: #e1e1e3;
+  --bk-neutral: #e2e2e4;
+  --bk-success: #00a700;
+  --bk-error: #ff5b5b;
+  --bk-warning: #e18e02;
+}
+
+/* Amounts: the Blink themes use Source Sans Pro (Figma), overriding the
+   Inter Tight utility the retro themes keep. */
+html.blink-classic-dark .font-inter-tight,
+html.blink-classic-dark .font-inter-tight *,
+html.blink-classic-light .font-inter-tight,
+html.blink-classic-light .font-inter-tight * {
+  font-family: "Source Sans Pro", sans-serif !important;
+}
+
 /* Blink Classic shared component styles (both dark and light) */
 html.blink-classic-dark .blink-classic-card,
 html.blink-classic-light .blink-classic-card {
