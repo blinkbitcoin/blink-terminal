@@ -65,8 +65,6 @@ export const env = createEnv({
     ENCRYPTION_KEY_PREVIOUS: z.string().min(1).optional(),
     // "legacy" (default: rollback-safe writes) or "v2" (blink-wip#1587).
     ENCRYPTION_WRITE_FORMAT: z.enum(["legacy", "v2"]).optional(),
-    // Public origin Nostr sign-in is bound to, read at runtime (lib/config/api.ts getAuthOrigin).
-    APP_ORIGIN: z.string().url().optional(),
 
     // --- External Services ---
     CITRUSRATE_API_KEY: z.string().min(1).optional(),
@@ -132,7 +130,6 @@ export const env = createEnv({
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
     ENCRYPTION_KEY_PREVIOUS: process.env.ENCRYPTION_KEY_PREVIOUS,
     ENCRYPTION_WRITE_FORMAT: process.env.ENCRYPTION_WRITE_FORMAT,
-    APP_ORIGIN: process.env.APP_ORIGIN,
 
     // External Services
     CITRUSRATE_API_KEY: process.env.CITRUSRATE_API_KEY,

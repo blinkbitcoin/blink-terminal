@@ -1,10 +1,4 @@
-/**
- * The app origin that Nostr sign-in events must be bound to.
- *
- * Comes from configuration (see getAuthOrigin), never from request headers, so a
- * signed event made for another site or relay cannot be redeemed here. Under
- * `next dev` only, a loopback request origin is accepted so local sign-in works.
- */
+// Origin Nostr sign-in events must name: from configuration, never request headers (loopback allowed under next dev)
 
 import type { NextApiRequest } from "next"
 
