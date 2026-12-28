@@ -1,4 +1,6 @@
 /**
+ * @jest-environment node
+ *
  * Security tests for POST /api/auth/verify-ownership (external-signer login).
  *
  * Pre-hardening risk: the endpoint verified that *a* challenge was signed but
@@ -8,6 +10,8 @@
  *   - the verified signer pubkey is passed to verifyChallenge (binding)
  *   - a failed/mismatched challenge binding yields 401 and NO session
  *   - only kind 22242 is accepted (no 27235 fallback)
+ *   - the relay tag must be the configured app origin, never a header-derived one
+ *   - the challenge is the non-empty content; a challenge tag must repeat it
  *   - a valid flow mints a session for nostr:<pubkey>
  *
  * Schnorr signature verification is mocked at the @noble/curves boundary so the
@@ -68,6 +72,7 @@ function realEventId(ev: {
 const PUBKEY = "a".repeat(64)
 const SIG = "f".repeat(128)
 const CHALLENGE = "blinkpos:1700000000:deadbeef"
+const PROD_ORIGIN = "https://terminal.blinkbtc.com"
 
 function buildSignedEvent(
   overrides: Partial<{
@@ -84,7 +89,10 @@ function buildSignedEvent(
     pubkey: overrides.pubkey ?? PUBKEY,
     created_at: overrides.created_at ?? Math.floor(Date.now() / 1000),
     kind: overrides.kind ?? 22242,
-    tags: overrides.tags ?? [["challenge", CHALLENGE]],
+    tags: overrides.tags ?? [
+      ["relay", PROD_ORIGIN],
+      ["challenge", CHALLENGE],
+    ],
     content: overrides.content ?? CHALLENGE,
   }
   const id = overrides.id ?? realEventId(base)
@@ -93,8 +101,12 @@ function buildSignedEvent(
 
 const VALID_SECRET = "s".repeat(64)
 
-function mockReqRes(body: unknown, cookies: Record<string, string> = {}) {
-  const req = { method: "POST", body, headers: {}, cookies } as NextApiRequest
+function mockReqRes(
+  body: unknown,
+  cookies: Record<string, string> = {},
+  reqHeaders: Record<string, string> = {},
+) {
+  const req = { method: "POST", body, headers: reqHeaders, cookies } as NextApiRequest
   const headers: Record<string, string | string[]> = {}
   const res = {
     _status: 200,
@@ -132,11 +144,43 @@ function cookieStr(v: string | number | string[] | undefined): string {
 
 const WITH_SECRET = { "blinkpos-challenge": VALID_SECRET }
 
+const env = process.env as Record<string, string | undefined>
+const ENV_KEYS = [
+  "NODE_ENV",
+  "BLINK_ENVIRONMENT",
+  "NEXT_PUBLIC_BASE_URL",
+  "APP_ORIGIN",
+] as const
+const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]))
+
 beforeEach(() => {
   jest.clearAllMocks()
   schnorrValid = true
   mockVerifyChallenge.mockResolvedValue({ valid: true })
+  delete env.BLINK_ENVIRONMENT
+  delete env.NEXT_PUBLIC_BASE_URL
+  delete env.APP_ORIGIN
 })
+
+afterEach(() => {
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete env[k]
+    else env[k] = savedEnv[k]
+  }
+})
+
+async function submit(ev: ReturnType<typeof buildSignedEvent>, headers = {}) {
+  const { req, res } = mockReqRes({ signedEvent: ev }, WITH_SECRET, headers)
+  await handler(req, res)
+  return res
+}
+
+function expectRejected(res: { _status: number; _json: any }, error: RegExp) {
+  expect(res._status).toBe(401)
+  expect(res._json.error).toMatch(error)
+  expect(mockVerifyChallenge).not.toHaveBeenCalled()
+  expect(mockGenerateSession).not.toHaveBeenCalled()
+}
 
 describe("verify-ownership security", () => {
   it("passes the signer pubkey AND the challenge-cookie secret to verifyChallenge", async () => {
@@ -209,7 +253,10 @@ describe("verify-ownership security", () => {
   it("rejects a challenge not prefixed with blinkpos:", async () => {
     const ev = buildSignedEvent({
       content: "evil:challenge",
-      tags: [["challenge", "evil:challenge"]],
+      tags: [
+        ["relay", PROD_ORIGIN],
+        ["challenge", "evil:challenge"],
+      ],
     })
     const { req, res } = mockReqRes({ signedEvent: ev })
     await handler(req, res)
@@ -221,5 +268,161 @@ describe("verify-ownership security", () => {
     const { req, res } = mockReqRes({})
     await handler(req, res)
     expect(res._status).toBe(400)
+  })
+})
+
+describe("verify-ownership relay binding", () => {
+  it("accepts the configured origin as relay (trailing slash tolerated)", async () => {
+    const res = await submit(
+      buildSignedEvent({
+        tags: [
+          ["relay", `${PROD_ORIGIN}/`],
+          ["challenge", CHALLENGE],
+        ],
+      }),
+    )
+    expect(res._status).toBe(200)
+    expect(mockGenerateSession).toHaveBeenCalledWith(`nostr:${PUBKEY}`)
+  })
+
+  it("SECURITY: rejects an event signed for a foreign relay", async () => {
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "wss://relay.example.com"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev), /relay/)
+  })
+
+  it("SECURITY: rejects an event with no relay tag", async () => {
+    expectRejected(
+      await submit(buildSignedEvent({ tags: [["challenge", CHALLENGE]] })),
+      /relay/,
+    )
+  })
+
+  it("SECURITY: rejects when any relay tag is foreign", async () => {
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", PROD_ORIGIN],
+        ["relay", "wss://relay.example.com"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev), /relay/)
+  })
+
+  it("SECURITY: ignores X-Forwarded-Host when deciding the expected origin", async () => {
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "https://relay.example.com"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    const headers = {
+      "host": "relay.example.com",
+      "x-forwarded-host": "relay.example.com",
+      "x-forwarded-proto": "https",
+    }
+    expectRejected(await submit(ev, headers), /relay/)
+  })
+
+  it("uses the staging origin when BLINK_ENVIRONMENT=staging", async () => {
+    env.BLINK_ENVIRONMENT = "staging"
+    const stagingTags = (relay: string) => [
+      ["relay", relay],
+      ["challenge", CHALLENGE],
+    ]
+    const ok = await submit(
+      buildSignedEvent({ tags: stagingTags("https://terminal.staging.blinkbtc.com") }),
+    )
+    expect(ok._status).toBe(200)
+
+    jest.clearAllMocks()
+    expectRejected(
+      await submit(buildSignedEvent({ tags: stagingTags(PROD_ORIGIN) })),
+      /relay/,
+    )
+  })
+
+  it("uses NEXT_PUBLIC_BASE_URL as the origin when set", async () => {
+    env.NEXT_PUBLIC_BASE_URL = "https://pos.example.org/"
+    const tags = (relay: string) => [
+      ["relay", relay],
+      ["challenge", CHALLENGE],
+    ]
+    expect(
+      (await submit(buildSignedEvent({ tags: tags("https://pos.example.org") })))._status,
+    ).toBe(200)
+
+    jest.clearAllMocks()
+    expectRejected(await submit(buildSignedEvent({ tags: tags(PROD_ORIGIN) })), /relay/)
+  })
+
+  it("uses APP_ORIGIN at runtime, ahead of NEXT_PUBLIC_BASE_URL", async () => {
+    env.APP_ORIGIN = "https://pos.example.org/"
+    env.NEXT_PUBLIC_BASE_URL = "https://build.example.org"
+    const tags = (relay: string) => [
+      ["relay", relay],
+      ["challenge", CHALLENGE],
+    ]
+    expect(
+      (await submit(buildSignedEvent({ tags: tags("https://pos.example.org") })))._status,
+    ).toBe(200)
+
+    jest.clearAllMocks()
+    expectRejected(
+      await submit(buildSignedEvent({ tags: tags("https://build.example.org") })),
+      /relay/,
+    )
+  })
+
+  it("accepts a loopback request origin under next dev only", async () => {
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "http://localhost:3000"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev, { host: "localhost:3000" }), /relay/)
+
+    jest.clearAllMocks()
+    env.NODE_ENV = "development"
+    expect((await submit(ev, { host: "localhost:3000" }))._status).toBe(200)
+  })
+
+  it("SECURITY: a non-loopback Host under next dev still needs the configured origin", async () => {
+    env.NODE_ENV = "development"
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "https://relay.example.com"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev, { host: "relay.example.com" }), /relay/)
+  })
+})
+
+describe("verify-ownership challenge binding", () => {
+  it("SECURITY: rejects empty content even with a valid challenge tag", async () => {
+    expectRejected(await submit(buildSignedEvent({ content: "" })), /challenge/i)
+  })
+
+  it("SECURITY: rejects content that differs from the challenge tag", async () => {
+    const ev = buildSignedEvent({
+      content: "blinkpos:1700000000:other",
+      tags: [
+        ["relay", PROD_ORIGIN],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev), /challenge/i)
+  })
+
+  it("accepts content = challenge with no challenge tag", async () => {
+    const res = await submit(buildSignedEvent({ tags: [["relay", PROD_ORIGIN]] }))
+    expect(res._status).toBe(200)
+    expect(mockVerifyChallenge).toHaveBeenCalledWith(CHALLENGE, PUBKEY, VALID_SECRET)
   })
 })

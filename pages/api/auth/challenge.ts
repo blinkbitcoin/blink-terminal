@@ -25,6 +25,7 @@ import {
   storeChallenge,
 } from "../../../lib/auth/challengeStore"
 import { buildChallengeCookie } from "../../../lib/auth/cookies"
+import { getExpectedOrigin } from "../../../lib/auth/origin"
 import { withRateLimit, RATE_LIMIT_AUTH } from "../../../lib/rate-limit"
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -54,10 +55,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // Hand the secret to the requesting browser as an HttpOnly cookie.
     res.setHeader("Set-Cookie", buildChallengeCookie(secret))
 
-    // Get the app URL for the relay tag
-    const protocol = req.headers["x-forwarded-proto"] || "http"
-    const host = req.headers["x-forwarded-host"] || req.headers.host
-    const appUrl = `${protocol}://${host}`
+    // Relay value verify-ownership requires, from configuration
+    const appUrl = getExpectedOrigin(req)
 
     console.log(
       "[auth/challenge] Generated challenge:",

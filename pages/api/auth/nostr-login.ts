@@ -18,19 +18,18 @@ import type { NextApiRequest, NextApiResponse } from "next"
 
 import AuthManager from "../../../lib/auth"
 import { buildSessionCookie } from "../../../lib/auth/cookies"
+import { getExpectedOrigin } from "../../../lib/auth/origin"
 import Nip98Verifier from "../../../lib/nostr/Nip98Verifier"
 import { withRateLimit, RATE_LIMIT_AUTH } from "../../../lib/rate-limit"
 
 /**
- * Get the full URL of the request
+ * Get the URL the NIP-98 `u` tag must carry: the configured app origin plus
+ * the request path (the origin is never taken from request headers)
  * @param {Object} req - Next.js request object
  * @returns {string}
  */
 function getRequestUrl(req: NextApiRequest): string {
-  const protocol = req.headers["x-forwarded-proto"] || "http"
-  const host = req.headers["x-forwarded-host"] || req.headers.host
-  const path = req.url
-  return `${protocol}://${host}${path}`
+  return `${getExpectedOrigin(req)}${req.url}`
 }
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {

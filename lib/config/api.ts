@@ -32,6 +32,8 @@ export interface EnvironmentConfig {
    * backend that actually resolves and mints invoices.
    */
   appUrl: string
+  /** Origin this deployment is served at; Nostr sign-in events must be bound to it. */
+  authOrigin: string
   wsUrl: string
   lnAddressDomain: string
   validDomains: string[]
@@ -57,6 +59,7 @@ const ENVIRONMENTS: Record<EnvironmentName, EnvironmentConfig> = {
     dashboardUrl: "https://dashboard.blink.sv",
     payUrl: "https://pay.blink.sv",
     appUrl: "https://terminal.blinkbtc.com",
+    authOrigin: "https://terminal.blinkbtc.com",
     wsUrl: "wss://ws.blink.sv/graphql",
     lnAddressDomain: "blink.sv",
     validDomains: ["blink.sv", "pay.blink.sv", "terminal.blinkbtc.com", "galoy.io"],
@@ -70,6 +73,7 @@ const ENVIRONMENTS: Record<EnvironmentName, EnvironmentConfig> = {
     // Staging app origin intentionally preserves the current pay host until a
     // dedicated staging Terminal domain exists.
     appUrl: "https://pay.staging.blink.sv",
+    authOrigin: "https://terminal.staging.blinkbtc.com",
     wsUrl: "wss://ws.staging.blink.sv/graphql",
     lnAddressDomain: "pay.staging.blink.sv",
     validDomains: ["staging.blink.sv", "pay.staging.blink.sv"],
@@ -208,6 +212,25 @@ export function getAppUrl(env: EnvironmentName = getEnvironment()): string {
   const override = process.env.NEXT_PUBLIC_BASE_URL
   const base = override && override.length > 0 ? override : ENVIRONMENTS[env].appUrl
   return base.replace(/\/+$/, "")
+}
+
+/**
+ * Get the origin Nostr sign-in events (NIP-42 relay tag, NIP-98 `u` tag) must
+ * be bound to, server-side, never from request headers. Order: `APP_ORIGIN`
+ * (runtime), `NEXT_PUBLIC_BASE_URL` (inlined at build time), then `authOrigin`.
+ * @param env Environment (default: the current one)
+ * @returns Origin (scheme://host[:port])
+ */
+export function getAuthOrigin(env: EnvironmentName = getEnvironment()): string {
+  const runtimeOverride = process.env.APP_ORIGIN
+  const buildOverride = process.env.NEXT_PUBLIC_BASE_URL
+  const base =
+    runtimeOverride && runtimeOverride.length > 0
+      ? runtimeOverride
+      : buildOverride && buildOverride.length > 0
+        ? buildOverride
+        : ENVIRONMENTS[env].authOrigin
+  return new URL(base).origin
 }
 
 /**

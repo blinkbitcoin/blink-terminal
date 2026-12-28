@@ -1,4 +1,6 @@
 /**
+ * @jest-environment node
+ *
  * Tests for GET /api/auth/challenge.
  *
  * Verifies the endpoint issues a challenge AND hands the requesting browser an
@@ -23,8 +25,8 @@ jest.mock("../../lib/auth/challengeStore", () => ({
 import { CHALLENGE_COOKIE_NAME } from "../../lib/auth/cookies"
 import handler from "../../pages/api/auth/challenge"
 
-function mockReqRes() {
-  const req = { method: "GET", headers: { host: "localhost:3000" } } as NextApiRequest
+function mockReqRes(reqHeaders: Record<string, string> = { host: "localhost:3000" }) {
+  const req = { method: "GET", headers: reqHeaders } as NextApiRequest
   const headers: Record<string, string | string[]> = {}
   const res = {
     _status: 200,
@@ -84,6 +86,32 @@ describe("GET /api/auth/challenge", () => {
       300,
       "S".repeat(64),
     )
+  })
+
+  it("returns the configured origin as relay, ignoring forwarded host headers", async () => {
+    const { APP_ORIGIN, NEXT_PUBLIC_BASE_URL, BLINK_ENVIRONMENT } = process.env
+    delete process.env.APP_ORIGIN
+    delete process.env.NEXT_PUBLIC_BASE_URL
+    delete process.env.BLINK_ENVIRONMENT
+    try {
+      const { req, res } = mockReqRes({
+        "host": "relay.example.com",
+        "x-forwarded-host": "relay.example.com",
+        "x-forwarded-proto": "https",
+      })
+      await handler(req, res)
+
+      expect(res._json.eventTemplate.tags).toContainEqual([
+        "relay",
+        "https://terminal.blinkbtc.com",
+      ])
+    } finally {
+      if (APP_ORIGIN !== undefined) process.env.APP_ORIGIN = APP_ORIGIN
+      if (NEXT_PUBLIC_BASE_URL !== undefined)
+        process.env.NEXT_PUBLIC_BASE_URL = NEXT_PUBLIC_BASE_URL
+      if (BLINK_ENVIRONMENT !== undefined)
+        process.env.BLINK_ENVIRONMENT = BLINK_ENVIRONMENT
+    }
   })
 
   it("rejects non-GET methods", async () => {
