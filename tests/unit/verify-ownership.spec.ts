@@ -145,7 +145,12 @@ function cookieStr(v: string | number | string[] | undefined): string {
 const WITH_SECRET = { "blinkpos-challenge": VALID_SECRET }
 
 const env = process.env as Record<string, string | undefined>
-const ENV_KEYS = ["NODE_ENV", "BLINK_ENVIRONMENT", "NEXT_PUBLIC_BASE_URL"] as const
+const ENV_KEYS = [
+  "NODE_ENV",
+  "BLINK_ENVIRONMENT",
+  "NEXT_PUBLIC_BASE_URL",
+  "APP_ORIGIN",
+] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]))
 
 beforeEach(() => {
@@ -154,6 +159,7 @@ beforeEach(() => {
   mockVerifyChallenge.mockResolvedValue({ valid: true })
   delete env.BLINK_ENVIRONMENT
   delete env.NEXT_PUBLIC_BASE_URL
+  delete env.APP_ORIGIN
 })
 
 afterEach(() => {
@@ -352,6 +358,24 @@ describe("verify-ownership relay binding", () => {
 
     jest.clearAllMocks()
     expectRejected(await submit(buildSignedEvent({ tags: tags(PROD_ORIGIN) })), /relay/)
+  })
+
+  it("uses APP_ORIGIN at runtime, ahead of NEXT_PUBLIC_BASE_URL", async () => {
+    env.APP_ORIGIN = "https://pos.example.org/"
+    env.NEXT_PUBLIC_BASE_URL = "https://build.example.org"
+    const tags = (relay: string) => [
+      ["relay", relay],
+      ["challenge", CHALLENGE],
+    ]
+    expect(
+      (await submit(buildSignedEvent({ tags: tags("https://pos.example.org") })))._status,
+    ).toBe(200)
+
+    jest.clearAllMocks()
+    expectRejected(
+      await submit(buildSignedEvent({ tags: tags("https://build.example.org") })),
+      /relay/,
+    )
   })
 
   it("accepts a loopback request origin under next dev only", async () => {

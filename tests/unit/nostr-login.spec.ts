@@ -83,13 +83,19 @@ async function login(url: string, headers: Record<string, string>) {
 }
 
 const env = process.env as Record<string, string | undefined>
-const ENV_KEYS = ["NODE_ENV", "BLINK_ENVIRONMENT", "NEXT_PUBLIC_BASE_URL"] as const
+const ENV_KEYS = [
+  "NODE_ENV",
+  "BLINK_ENVIRONMENT",
+  "NEXT_PUBLIC_BASE_URL",
+  "APP_ORIGIN",
+] as const
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, env[k]]))
 
 beforeEach(() => {
   jest.clearAllMocks()
   delete env.BLINK_ENVIRONMENT
   delete env.NEXT_PUBLIC_BASE_URL
+  delete env.APP_ORIGIN
 })
 
 afterEach(() => {
@@ -125,6 +131,16 @@ describe("POST /api/auth/nostr-login origin binding", () => {
     env.BLINK_ENVIRONMENT = "staging"
     const res = await login(`https://terminal.staging.blinkbtc.com${PATH}`, SPOOFED)
     expect(res._status).toBe(200)
+  })
+
+  it("uses APP_ORIGIN at runtime, ahead of NEXT_PUBLIC_BASE_URL", async () => {
+    env.APP_ORIGIN = "https://pos.example.org/"
+    env.NEXT_PUBLIC_BASE_URL = "https://build.example.org"
+    expect((await login(`https://pos.example.org${PATH}`, SPOOFED))._status).toBe(200)
+    expect((await login(`https://build.example.org${PATH}`, SPOOFED))._status).toBe(401)
+    expect((await login(`https://terminal.blinkbtc.com${PATH}`, SPOOFED))._status).toBe(
+      401,
+    )
   })
 
   it("accepts a loopback origin under next dev only", async () => {

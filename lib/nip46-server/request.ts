@@ -20,9 +20,10 @@ import { bindingMatches, sha256Hex } from "./sessionStore"
 
 /**
  * Absolute origin of this request, used to derive the canonical NIP-98 `u`
- * value that the signer must sign. Mirrors the header handling in
- * /api/auth/nostr-login; trusting x-forwarded-* is only sound behind our own
- * proxy, which is how the app is deployed.
+ * value that the signer must sign. The server both builds and checks that `u`
+ * for its own session, so this does not use the configured origin that
+ * /api/auth/nostr-login and verify-ownership require; trusting x-forwarded-* is
+ * only sound behind our own proxy, which is how the app is deployed.
  */
 export function getRequestOrigin(req: NextApiRequest): string {
   const protocol = req.headers["x-forwarded-proto"] || "http"

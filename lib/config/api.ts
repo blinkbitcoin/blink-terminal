@@ -216,14 +216,20 @@ export function getAppUrl(env: EnvironmentName = getEnvironment()): string {
 
 /**
  * Get the origin Nostr sign-in events (NIP-42 relay tag, NIP-98 `u` tag) must
- * be bound to. Prefers `NEXT_PUBLIC_BASE_URL` when set, else the environment's
- * configured `authOrigin`. Never derived from request headers.
+ * be bound to, server-side, never from request headers. Order: `APP_ORIGIN`
+ * (runtime), `NEXT_PUBLIC_BASE_URL` (inlined at build time), then `authOrigin`.
  * @param env Environment (default: the current one)
  * @returns Origin (scheme://host[:port])
  */
 export function getAuthOrigin(env: EnvironmentName = getEnvironment()): string {
-  const override = process.env.NEXT_PUBLIC_BASE_URL
-  const base = override && override.length > 0 ? override : ENVIRONMENTS[env].authOrigin
+  const runtimeOverride = process.env.APP_ORIGIN
+  const buildOverride = process.env.NEXT_PUBLIC_BASE_URL
+  const base =
+    runtimeOverride && runtimeOverride.length > 0
+      ? runtimeOverride
+      : buildOverride && buildOverride.length > 0
+        ? buildOverride
+        : ENVIRONMENTS[env].authOrigin
   return new URL(base).origin
 }
 
