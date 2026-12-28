@@ -9,15 +9,15 @@
  * 1. Client gets challenge from GET /api/auth/challenge
  * 2. External signer signs the challenge (kind 22242 event)
  * 3. Client submits signed event here
- * 4. Server verifies signature + challenge validity
+ * 4. Server verifies signature, relay origin + challenge validity
  * 5. Server creates session cookie (same as NIP-98 login)
  *
  * Event format (kind 22242 - AUTH):
  * {
  *   kind: 22242,
- *   content: "blinkpos:timestamp:nonce",  // The challenge
+ *   content: "blinkpos:timestamp:nonce",  // The challenge (required)
  *   tags: [
- *     ["relay", "https://terminal.blinkbtc.com"],
+ *     ["relay", "https://terminal.blinkbtc.com"],  // Must be this app's configured origin
  *     ["challenge", "blinkpos:timestamp:nonce"]
  *   ],
  *   pubkey: "...",
@@ -36,6 +36,7 @@ import {
   buildClearChallengeCookie,
   buildSessionCookie,
 } from "../../../lib/auth/cookies"
+import { getExpectedOrigin, normalizeOrigin } from "../../../lib/auth/origin"
 import { withRateLimit, RATE_LIMIT_AUTH } from "../../../lib/rate-limit"
 
 interface CryptoModules {
@@ -147,11 +148,10 @@ async function verifySchnorrSignature(
 }
 
 /**
- * Get tag value from event tags
+ * Get every value of a tag from event tags
  */
-function getTagValue(tags: string[][], tagName: string): string | null {
-  const tag = tags.find((t) => Array.isArray(t) && t[0] === tagName)
-  return tag ? tag[1] : null
+function getTagValues(tags: string[][], tagName: string): unknown[] {
+  return tags.filter((t) => Array.isArray(t) && t[0] === tagName).map((t) => t[1])
 }
 
 interface SignedEvent {
@@ -292,19 +292,32 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       })
     }
 
-    // 4. Extract and verify challenge
-    // Challenge should be in the content field, or in a challenge tag
-    let challenge = signedEvent.content
-
-    // If content is empty, check challenge tag
-    if (!challenge || challenge.trim() === "") {
-      challenge = getTagValue(signedEvent.tags, "challenge") || ""
+    // 4. Bind the event to this app: every relay tag must be the configured origin
+    const expectedOrigin = getExpectedOrigin(req)
+    const relays = getTagValues(signedEvent.tags, "relay")
+    if (
+      relays.length === 0 ||
+      relays.some((r) => normalizeOrigin(r) !== expectedOrigin)
+    ) {
+      console.warn("[verify-ownership] Relay tag missing or not this app's origin")
+      return res.status(401).json({
+        error: "Event relay does not match this app",
+      })
     }
 
-    if (!challenge) {
-      console.warn("[verify-ownership] No challenge found in event")
-      return res.status(400).json({
-        error: "Missing challenge in event content or tags",
+    // 5. The challenge is the content; any challenge tag must repeat it exactly
+    const challenge = signedEvent.content
+    if (typeof challenge !== "string" || challenge.trim() === "") {
+      console.warn("[verify-ownership] No challenge in event content")
+      return res.status(401).json({
+        error: "Missing challenge in event content",
+      })
+    }
+
+    if (getTagValues(signedEvent.tags, "challenge").some((c) => c !== challenge)) {
+      console.warn("[verify-ownership] Challenge tag does not match content")
+      return res.status(401).json({
+        error: "Challenge tag does not match event content",
       })
     }
 
@@ -319,7 +332,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       })
     }
 
-    // 5. Verify the challenge: issued by us, not used/expired, bound to the
+    // 6. Verify the challenge: issued by us, not used/expired, bound to the
     //    redemption secret from THIS browser's challenge cookie, and bound to the
     //    verified signer pubkey on first use.
     //
@@ -344,7 +357,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       })
     }
 
-    // 6. All validations passed! Create session.
+    // 7. All validations passed! Create session.
     const sessionUsername = `nostr:${pubkey}`
     const token = AuthManager.generateSession(sessionUsername)
 
