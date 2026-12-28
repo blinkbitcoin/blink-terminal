@@ -26,6 +26,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       ENABLE_HYBRID_STORAGE: "true"
+      # production or staging; also selects the origin Nostr sign-in is bound to.
+      BLINK_ENVIRONMENT: ${BLINK_ENVIRONMENT:-production}
       # Public origin Nostr sign-in is bound to; required on a self-hosted domain.
       APP_ORIGIN: ${APP_ORIGIN:-}
       # Nostr Connect (NIP-46) sign-in. Relays default to lib/nip46-server/relays.ts;

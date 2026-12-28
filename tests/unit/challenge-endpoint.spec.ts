@@ -89,7 +89,8 @@ describe("GET /api/auth/challenge", () => {
   })
 
   it("returns the configured origin as relay, ignoring forwarded host headers", async () => {
-    const { NEXT_PUBLIC_BASE_URL, BLINK_ENVIRONMENT } = process.env
+    const { APP_ORIGIN, NEXT_PUBLIC_BASE_URL, BLINK_ENVIRONMENT } = process.env
+    delete process.env.APP_ORIGIN
     delete process.env.NEXT_PUBLIC_BASE_URL
     delete process.env.BLINK_ENVIRONMENT
     try {
@@ -105,6 +106,7 @@ describe("GET /api/auth/challenge", () => {
         "https://terminal.blinkbtc.com",
       ])
     } finally {
+      if (APP_ORIGIN !== undefined) process.env.APP_ORIGIN = APP_ORIGIN
       if (NEXT_PUBLIC_BASE_URL !== undefined)
         process.env.NEXT_PUBLIC_BASE_URL = NEXT_PUBLIC_BASE_URL
       if (BLINK_ENVIRONMENT !== undefined)
