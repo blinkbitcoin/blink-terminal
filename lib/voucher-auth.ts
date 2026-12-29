@@ -2,8 +2,8 @@
  * Voucher ownership (server-side).
  *
  * Authorization rule for every voucher management route: the presented Blink
- * API key, checked live against Blink, must currently own the voucher's wallet
- * (in the voucher's environment). Consequences:
+ * API key, checked live against Blink, must carry the WRITE scope and
+ * currently own the voucher's wallet (in the voucher's environment). Consequences:
  * - a revoked / rotated key stops working immediately (no cache);
  * - a replacement key that owns the same wallet can manage older vouchers.
  *
@@ -30,7 +30,10 @@ export function getVoucherApiKey(req: NextApiRequest): string | null {
 
 export {
   getOwnedWallets,
+  getWriteOwnedWallets,
   OWNERSHIP_UNAVAILABLE,
   toEnvironment,
+  WRITE_SCOPE_REQUIRED,
   type OwnedWalletsResult,
+  type WriteOwnedWalletsResult,
 } from "./wallet-ownership"

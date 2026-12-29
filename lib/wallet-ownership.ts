@@ -76,6 +76,38 @@ export async function getOwnedWallets(
   }
 }
 
+/** Outcome of a live ownership lookup that also requires the WRITE scope. */
+export type WriteOwnedWalletsResult =
+  | OwnedWalletsResult
+  | { ok: false; reason: "no-write-scope" }
+
+/** getOwnedWallets for keys that must also carry the WRITE scope, checked live (no cache). */
+export async function getWriteOwnedWallets(
+  apiKey: string,
+  environment: EnvironmentName,
+): Promise<WriteOwnedWalletsResult> {
+  try {
+    const scopes = await new BlinkAPI(
+      apiKey,
+      getApiUrlForEnvironment(environment),
+    ).getAuthorizationScopes()
+    if (!Array.isArray(scopes)) return { ok: false, reason: "unavailable" }
+    if (!scopes.includes("WRITE")) return { ok: false, reason: "no-write-scope" }
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      reason: error instanceof BlinkAuthError ? "invalid" : "unavailable",
+    }
+  }
+  return getOwnedWallets(apiKey, environment)
+}
+
+/** Response for a key that Blink accepts but that lacks the WRITE scope. */
+export const WRITE_SCOPE_REQUIRED = {
+  status: 403,
+  body: { error: "Voucher wallet API key needs the WRITE scope" },
+} as const
+
 /** Response for an ownership lookup that could not be completed. */
 export const OWNERSHIP_UNAVAILABLE = {
   status: 503,

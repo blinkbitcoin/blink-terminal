@@ -3,10 +3,11 @@ import type { NextApiRequest, NextApiResponse } from "next"
 import { shortId } from "../../../lib/log-redact"
 import { withRateLimit, RATE_LIMIT_WRITE } from "../../../lib/rate-limit"
 import {
-  getOwnedWallets,
   getVoucherApiKey,
+  getWriteOwnedWallets,
   OWNERSHIP_UNAVAILABLE,
   toEnvironment,
+  WRITE_SCOPE_REQUIRED,
 } from "../../../lib/voucher-auth"
 import voucherStore from "../../../lib/voucher-store"
 
@@ -14,14 +15,15 @@ import voucherStore from "../../../lib/voucher-store"
  * API endpoint to cancel a voucher
  *
  * POST /api/voucher/cancel
- * Header: x-voucher-api-key: <API key whose account currently owns the
- *         voucher's wallet (checked live against Blink)>
+ * Header: x-voucher-api-key: <WRITE-scoped API key whose account currently
+ *         owns the voucher's wallet (checked live against Blink)>
  * Body: { chargeId: string }
  *
  * Returns:
  * - 200: { success: true }
  * - 400: { error: string } - Invalid request or voucher state
  * - 401: { error: string } - Missing API key
+ * - 403: { error: string } - API key lacks the WRITE scope
  * - 404: { error: string } - Voucher not found (or not owned by the caller)
  * - 405: { error: string } - Method not allowed
  */
@@ -51,10 +53,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // Ownership is checked live in the voucher's own environment. Same
     // response for "doesn't exist", "not yours" and "key not valid" (no oracle).
     const ownership = voucher
-      ? await getOwnedWallets(apiKey, toEnvironment(voucher.environment))
+      ? await getWriteOwnedWallets(apiKey, toEnvironment(voucher.environment))
       : null
     if (ownership && !ownership.ok && ownership.reason === "unavailable") {
       return res.status(OWNERSHIP_UNAVAILABLE.status).json(OWNERSHIP_UNAVAILABLE.body)
+    }
+    // Reaching this needs the chargeId, itself the redeem secret, so it is no oracle.
+    if (ownership && !ownership.ok && ownership.reason === "no-write-scope") {
+      return res.status(WRITE_SCOPE_REQUIRED.status).json(WRITE_SCOPE_REQUIRED.body)
     }
     if (!voucher || !ownership?.ok || !ownership.wallets.has(voucher.walletId)) {
       return res.status(404).json({

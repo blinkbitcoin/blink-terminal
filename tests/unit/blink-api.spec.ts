@@ -154,6 +154,24 @@ describe("BlinkAPI", () => {
     })
   })
 
+  describe("getAuthorizationScopes()", () => {
+    it("should return the key's scopes", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: jest.fn().mockResolvedValue({
+          data: { authorization: { scopes: ["READ", "RECEIVE"] } },
+        }),
+        headers: { get: () => "application/json" },
+      })
+
+      const result = await api.getAuthorizationScopes()
+
+      expect(result).toEqual(["READ", "RECEIVE"])
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)
+      expect(body.query).toContain("authorization")
+    })
+  })
+
   describe("createLnInvoice()", () => {
     it("should create Lightning invoice", async () => {
       const mockInvoice = {

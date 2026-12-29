@@ -574,6 +574,20 @@ class BlinkAPI {
     return data.me?.defaultAccount?.wallets || []
   }
 
+  // Scopes granted to this API key (READ, RECEIVE, WRITE)
+  async getAuthorizationScopes(signal?: AbortSignal): Promise<unknown> {
+    const query = `
+      query AuthorizationScopes {
+        authorization {
+          scopes
+        }
+      }
+    `
+
+    const data = await this.query(query, {}, signal)
+    return data.authorization?.scopes
+  }
+
   // Format amount for display
   static formatAmount(amount: number, currency: string): string {
     if (currency === "BTC") {

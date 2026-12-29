@@ -9,6 +9,8 @@
  * - list / cancel / create authorize by CURRENT wallet ownership, checked live
  *   against Blink (no cache): a revoked key stops working at once, a
  *   replacement key for the same wallet keeps working;
+ * - list / cancel / create also require the key's WRITE scope (live): a READ
+ *   or READ+RECEIVE key of the same account gets 403;
  * - create stores the wallet currency confirmed by Blink.
  */
 
@@ -52,6 +54,7 @@ jest.mock("../../lib/rate-limit", () => ({
 const mockPayLnInvoice = jest.fn()
 const mockGetWalletInfo = jest.fn()
 const mockGetExchangeRate = jest.fn()
+const mockGetScopes = jest.fn()
 jest.mock("../../lib/blink-api", () => {
   class PaymentRejectedError extends Error {
     code?: string
@@ -63,6 +66,7 @@ jest.mock("../../lib/blink-api", () => {
   class BlinkAuthError extends Error {}
   const BlinkAPI = jest.fn().mockImplementation((apiKey: string, apiUrl: string) => ({
     payLnInvoice: (...args: unknown[]) => mockPayLnInvoice(...args),
+    getAuthorizationScopes: () => mockGetScopes(apiKey, apiUrl),
     getWalletInfo: (signal?: AbortSignal) =>
       signal
         ? mockGetWalletInfo(apiKey, apiUrl, signal)
@@ -94,6 +98,8 @@ type Handler = (req: never, res: never) => unknown
 const PRIVKEY = "e126f68f7eafcc8b74f54d269fe206be715000f94dac067d1c04a8ca3b2db734"
 const OWNER_KEY = "blink_owner_key"
 const OTHER_KEY = "blink_other_key"
+const READ_KEY = "blink_read_key"
+const RECEIVE_KEY = "blink_read_receive_key"
 
 const invoice = ({
   sats,
@@ -335,8 +341,21 @@ let blinkAccounts: Record<
   Record<string, Array<{ id: string; walletCurrency: string; balance: number }>>
 >
 
+// Scopes per key; keys not listed carry READ, RECEIVE and WRITE.
+const blinkScopes: Record<string, string[]> = {
+  [READ_KEY]: ["READ"],
+  [RECEIVE_KEY]: ["READ", "RECEIVE"],
+}
+
 const setBlinkAccounts = (accounts: typeof blinkAccounts) => {
   blinkAccounts = accounts
+  mockGetScopes.mockImplementation(async (apiKey: string, apiUrl: string) => {
+    if (blinkDown) throw new Error("Blink API returned non-JSON response (502)")
+    if (!blinkAccounts[apiKey]?.[apiUrl]) {
+      throw new BlinkAuthError("Blink API rejected the API key (401)")
+    }
+    return blinkScopes[apiKey] ?? ["READ", "RECEIVE", "WRITE"]
+  })
   mockGetWalletInfo.mockImplementation(async (apiKey: string, apiUrl: string) => {
     if (blinkDown) throw new Error("Blink API returned non-JSON response (502)")
     const wallets = blinkAccounts[apiKey]?.[apiUrl]
@@ -359,6 +378,9 @@ beforeEach(() => {
     // A rotated replacement key for the same account
     blink_new_owner_key: { [PROD]: [BTC_WALLET, USD_WALLET] },
     [OTHER_KEY]: { [PROD]: [{ id: "wallet-9", walletCurrency: "BTC", balance: 1000 }] },
+    // Same account as OWNER_KEY, without WRITE
+    [READ_KEY]: { [PROD]: [BTC_WALLET, USD_WALLET] },
+    [RECEIVE_KEY]: { [PROD]: [BTC_WALLET, USD_WALLET] },
   })
 })
 
@@ -518,7 +540,40 @@ describe("voucher list: current wallet owner only", () => {
     await list({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })
     delete blinkAccounts[OWNER_KEY] // key revoked
     expect((await list({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })).statusCode).toBe(401)
-    expect(mockGetWalletInfo).toHaveBeenCalledTimes(2)
+    // The revoked key is already refused by the scope query
+    expect(mockGetScopes).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ["a READ key", READ_KEY],
+    ["a READ+RECEIVE key", RECEIVE_KEY],
+  ])(
+    "answers 403 for %s of the owning account, before any store access",
+    async (_name, key) => {
+      const res = await list({ [VOUCHER_API_KEY_HEADER]: key })
+      expect(res.statusCode).toBe(403)
+      expect(res.body).toEqual({ error: "Voucher wallet API key needs the WRITE scope" })
+      expect(mockGetWalletInfo).not.toHaveBeenCalled()
+      expect(mockStore.getVouchersByWalletIds).not.toHaveBeenCalled()
+      expect(mockStore.getVoucherStatsByWalletIds).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ["fails", () => mockGetScopes.mockRejectedValueOnce(new Error("502"))],
+    ["returns no scopes list", () => mockGetScopes.mockResolvedValueOnce(undefined)],
+  ])("answers 503 when the scope query %s", async (_name, arrange) => {
+    arrange()
+    const res = await list({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })
+    expect(res.statusCode).toBe(503)
+    expect(mockStore.getVouchersByWalletIds).not.toHaveBeenCalled()
+  })
+
+  it("checks the scopes live, in the requested environment", async () => {
+    await list({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY }, { environment: "staging" })
+    await list({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })
+    expect(mockGetScopes).toHaveBeenNthCalledWith(1, OWNER_KEY, STAGING)
+    expect(mockGetScopes).toHaveBeenNthCalledWith(2, OWNER_KEY, PROD)
   })
 })
 
@@ -591,7 +646,29 @@ describe("voucher cancel: current wallet owner only", () => {
     )
     const res = await cancel({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })
     expect(mockGetWalletInfo).toHaveBeenCalledWith(OWNER_KEY, STAGING)
+    expect(mockGetScopes).toHaveBeenCalledWith(OWNER_KEY, STAGING)
     expect(res.statusCode).toBe(200)
+  })
+
+  it.each([
+    ["a READ key", READ_KEY],
+    ["a READ+RECEIVE key", RECEIVE_KEY],
+  ])(
+    "answers 403 for %s of the owning account and does not cancel",
+    async (_name, key) => {
+      const res = await cancel({ [VOUCHER_API_KEY_HEADER]: key })
+      expect(res.statusCode).toBe(403)
+      expect(res.body).toEqual({ error: "Voucher wallet API key needs the WRITE scope" })
+      expect(mockGetWalletInfo).not.toHaveBeenCalled()
+      expect(mockStore.cancelVoucher).not.toHaveBeenCalled()
+    },
+  )
+
+  it("answers 503 when the scope query fails and does not cancel", async () => {
+    mockGetScopes.mockRejectedValueOnce(new Error("502"))
+    const res = await cancel({ [VOUCHER_API_KEY_HEADER]: OWNER_KEY })
+    expect(res.statusCode).toBe(503)
+    expect(mockStore.cancelVoucher).not.toHaveBeenCalled()
   })
 })
 
@@ -639,6 +716,26 @@ describe("voucher create: live ownership + confirmed wallet currency", () => {
 
   it("answers 503 (not 403) when Blink is unavailable", async () => {
     blinkDown = true
+    expect((await create()).statusCode).toBe(503)
+    expect(mockStore.createVoucher).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a READ key", READ_KEY],
+    ["a READ+RECEIVE key", RECEIVE_KEY],
+  ])(
+    "answers 403 for %s of the owning account, before any store access",
+    async (_name, key) => {
+      const res = await create({ apiKey: key })
+      expect(res.statusCode).toBe(403)
+      expect(res.body).toEqual({ error: "Voucher wallet API key needs the WRITE scope" })
+      expect(mockGetWalletInfo).not.toHaveBeenCalled()
+      expect(mockStore.createVoucher).not.toHaveBeenCalled()
+    },
+  )
+
+  it("answers 503 when the scope query fails", async () => {
+    mockGetScopes.mockRejectedValueOnce(new Error("502"))
     expect((await create()).statusCode).toBe(503)
     expect(mockStore.createVoucher).not.toHaveBeenCalled()
   })

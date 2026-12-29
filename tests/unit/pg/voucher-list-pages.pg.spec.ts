@@ -37,6 +37,10 @@ jest.mock("../../../lib/wallet-ownership", () => ({
     ok: true,
     wallets: new Map([["w1", { id: "w1", walletCurrency: "BTC" }]]),
   })),
+  getWriteOwnedWallets: jest.fn(async () => ({
+    ok: true,
+    wallets: new Map([["w1", { id: "w1", walletCurrency: "BTC" }]]),
+  })),
 }))
 
 jest.setTimeout(90_000)
