@@ -6,8 +6,10 @@ import { shortId } from "../../../lib/log-redact"
 import { withRateLimit, RATE_LIMIT_WRITE } from "../../../lib/rate-limit"
 import {
   getOwnedWallets,
+  getWriteOwnedWallets,
   OWNERSHIP_UNAVAILABLE,
   toEnvironment,
+  WRITE_SCOPE_REQUIRED,
 } from "../../../lib/voucher-auth"
 import { isValidExpiryId, DEFAULT_EXPIRY_ID } from "../../../lib/voucher-expiry"
 import voucherStore, {
@@ -109,7 +111,7 @@ async function getUsdCentsPerSat(
  * POST /api/voucher/create
  * Body: {
  *   amount: number (sats),
- *   apiKey: string,
+ *   apiKey: string (WRITE scope),
  *   walletId: string,
  *   expiryId: string (optional, e.g., '6mo', '24h', '15m'),
  *   commissionPercent: number (optional),
@@ -197,9 +199,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // The API key must currently own the wallet the voucher is drawn from
     // (checked live, no cache). Otherwise anyone could create vouchers against
     // (and exhaust the unclaimed-voucher quota of) a wallet id they don't control.
-    const ownership = await getOwnedWallets(apiKey, environment)
+    // The key must also carry WRITE, since redemptions pay out with it.
+    const ownership = await getWriteOwnedWallets(apiKey, environment)
     if (!ownership.ok && ownership.reason === "unavailable") {
       return res.status(OWNERSHIP_UNAVAILABLE.status).json(OWNERSHIP_UNAVAILABLE.body)
+    }
+    if (!ownership.ok && ownership.reason === "no-write-scope") {
+      return res.status(WRITE_SCOPE_REQUIRED.status).json(WRITE_SCOPE_REQUIRED.body)
     }
     const ownedWallet = ownership.ok ? ownership.wallets.get(walletId) : undefined
     if (!ownedWallet) {

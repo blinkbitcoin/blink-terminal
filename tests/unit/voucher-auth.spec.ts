@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 const mockGetWalletInfo = jest.fn()
+const mockGetScopes = jest.fn()
 const mockBlinkApiCtor = jest.fn()
 jest.mock("../../lib/blink-api", () => {
   class BlinkAPI {
@@ -9,6 +10,9 @@ jest.mock("../../lib/blink-api", () => {
     }
     getWalletInfo() {
       return mockGetWalletInfo()
+    }
+    getAuthorizationScopes() {
+      return mockGetScopes()
     }
   }
   class BlinkAuthError extends Error {}
@@ -19,6 +23,7 @@ import { BlinkAuthError } from "../../lib/blink-api"
 import {
   getOwnedWallets,
   getVoucherApiKey,
+  getWriteOwnedWallets,
   toEnvironment,
   VOUCHER_API_KEY_HEADER,
 } from "../../lib/voucher-auth"
@@ -118,5 +123,69 @@ describe("getOwnedWallets", () => {
     await getOwnedWallets("blink_key", "production")
     await getOwnedWallets("blink_key", "production")
     expect(mockGetWalletInfo).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("getWriteOwnedWallets", () => {
+  const wallets = [{ id: "w1", walletCurrency: "BTC", balance: 21000 }]
+
+  it("returns the owned wallets for a WRITE key", async () => {
+    mockGetScopes.mockResolvedValueOnce(["READ", "RECEIVE", "WRITE"])
+    mockGetWalletInfo.mockResolvedValueOnce(wallets)
+
+    const result = await getWriteOwnedWallets("blink_key", "staging")
+
+    expect(result).toEqual({
+      ok: true,
+      wallets: new Map([["w1", { walletCurrency: "BTC", balance: 21000 }]]),
+    })
+    expect(mockBlinkApiCtor).toHaveBeenCalledWith(
+      "blink_key",
+      "https://api.staging.blink.sv/graphql",
+    )
+  })
+
+  it.each([
+    ["READ", ["READ"]],
+    ["READ+RECEIVE", ["READ", "RECEIVE"]],
+    ["no", []],
+  ])("refuses a key with %s scopes without reading wallets", async (_name, scopes) => {
+    mockGetScopes.mockResolvedValueOnce(scopes)
+    await expect(getWriteOwnedWallets("blink_key", "production")).resolves.toEqual({
+      ok: false,
+      reason: "no-write-scope",
+    })
+    expect(mockGetWalletInfo).not.toHaveBeenCalled()
+  })
+
+  it("reports a key Blink refuses as invalid", async () => {
+    mockGetScopes.mockRejectedValueOnce(new BlinkAuthError("rejected (401)"))
+    await expect(getWriteOwnedWallets("blink_key", "production")).resolves.toEqual({
+      ok: false,
+      reason: "invalid",
+    })
+  })
+
+  it.each([
+    [
+      "a transport/5xx error",
+      () => mockGetScopes.mockRejectedValueOnce(new Error("502")),
+    ],
+    ["a malformed response", () => mockGetScopes.mockResolvedValueOnce(undefined)],
+  ])("reports %s as unavailable", async (_name, arrange) => {
+    arrange()
+    await expect(getWriteOwnedWallets("blink_key", "production")).resolves.toEqual({
+      ok: false,
+      reason: "unavailable",
+    })
+    expect(mockGetWalletInfo).not.toHaveBeenCalled()
+  })
+
+  it("does not cache: every call checks the scopes", async () => {
+    mockGetScopes.mockResolvedValue(["WRITE"])
+    mockGetWalletInfo.mockResolvedValue(wallets)
+    await getWriteOwnedWallets("blink_key", "production")
+    await getWriteOwnedWallets("blink_key", "production")
+    expect(mockGetScopes).toHaveBeenCalledTimes(2)
   })
 })

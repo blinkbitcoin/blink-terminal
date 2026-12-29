@@ -2,10 +2,11 @@ import type { NextApiRequest, NextApiResponse } from "next"
 
 import { withRateLimit, RATE_LIMIT_READ } from "../../../lib/rate-limit"
 import {
-  getOwnedWallets,
   getVoucherApiKey,
+  getWriteOwnedWallets,
   OWNERSHIP_UNAVAILABLE,
   toEnvironment,
+  WRITE_SCOPE_REQUIRED,
 } from "../../../lib/voucher-auth"
 import {
   decodeVoucherCursor,
@@ -38,7 +39,7 @@ interface VoucherRecord {
  * API endpoint to list the caller's vouchers
  *
  * GET /api/voucher/list
- * Header: x-voucher-api-key: <voucher wallet API key>
+ * Header: x-voucher-api-key: <voucher wallet API key, WRITE scope>
  * Returns the vouchers drawn from wallets the key's account currently owns
  * (checked live against Blink), with status information (ACTIVE, CLAIMED,
  * PAID, CANCELLED, EXPIRED). Voucher ids are LNURL-withdraw redemption secrets, so
@@ -70,8 +71,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 
   const environment = toEnvironment(req.query.environment)
-  const ownership = await getOwnedWallets(apiKey, environment)
+  const ownership = await getWriteOwnedWallets(apiKey, environment)
   if (!ownership.ok) {
+    if (ownership.reason === "no-write-scope") {
+      return res.status(WRITE_SCOPE_REQUIRED.status).json(WRITE_SCOPE_REQUIRED.body)
+    }
     return ownership.reason === "invalid"
       ? res.status(401).json({ error: "Voucher wallet API key is not valid" })
       : res.status(OWNERSHIP_UNAVAILABLE.status).json(OWNERSHIP_UNAVAILABLE.body)
