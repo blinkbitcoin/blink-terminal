@@ -19,6 +19,20 @@ import { useState, useEffect, useRef } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
 import { validateNpubCashAddress, probeNpubCashAddress } from "../../lib/lnurl"
+import { InfoBox, PrimaryButton } from "../ui/AppStyle"
+import { InfoIcon, LightningIcon } from "../ui/icons"
+
+import {
+  PointCheck,
+  SetupDivider,
+  SetupError,
+  SetupField,
+  SetupPoints,
+  SetupScreen,
+  SetupSpinner,
+  SetupSuccess,
+  setupInputClass,
+} from "./AppSetupParts"
 
 interface NpubCashCompleteData {
   type: "npub-cash"
@@ -49,7 +63,7 @@ export default function NpubCashSetup({
   onCancel,
   userPublicKey,
 }: NpubCashSetupProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   const [address, setAddress] = useState("")
   const [label, setLabel] = useState("")
@@ -211,6 +225,149 @@ export default function NpubCashSetup({
 
   // Check if input looks valid
   const hasInput = address.trim().length >= 5
+
+  if (isBlinkClassic) {
+    // App style (Blink themes). Same validation, handlers and copy as below.
+    // One primary action: validate first, then connect.
+    return (
+      <SetupScreen
+        title="Connect npub.cash Wallet"
+        subtitle="Receive payments as Cashu ecash tokens"
+        onBack={onCancel}
+        onSubmit={handleSubmit}
+        footer={
+          addressInfo ? (
+            <PrimaryButton type="submit" disabled={validating}>
+              Connect Wallet
+            </PrimaryButton>
+          ) : validating ? (
+            <PrimaryButton disabled>
+              <SetupSpinner onAccent />
+              Validating...
+            </PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={handleValidateClick} disabled={!hasInput}>
+              Validate Address
+            </PrimaryButton>
+          )
+        }
+      >
+        {autoConfigAddress && !addressInfo && (
+          <>
+            <div className="rounded-xl bg-bk-surface p-[14px]">
+              <div className="flex items-center gap-2">
+                <LightningIcon size={18} className="text-bk-accent" />
+                <span className="text-bk-p2 font-bold text-bk-text">Quick Setup</span>
+              </div>
+              <p className="mt-1 text-bk-p3 text-bk-text-2">
+                Use your Nostr identity to receive payments instantly!
+              </p>
+              <button
+                type="button"
+                onClick={handleAutoConfig}
+                disabled={validating}
+                className="mt-3 w-full h-[50px] rounded-full border-2 border-bk-accent text-bk-accent text-bk-button font-bold flex items-center justify-center gap-2 active:bg-bk-pressed disabled:opacity-40"
+              >
+                {validating ? (
+                  <>
+                    <SetupSpinner />
+                    Setting up...
+                  </>
+                ) : (
+                  "Use my npub"
+                )}
+              </button>
+              <p className="mt-2 text-center text-bk-p4 text-bk-muted">
+                Your address:{" "}
+                <span className="font-mono">{userNpub?.slice(0, 12)}...@npub.cash</span>
+              </p>
+            </div>
+            <SetupDivider>or enter manually</SetupDivider>
+          </>
+        )}
+
+        <SetupField
+          label="npub.cash Address"
+          hint="Every npub automatically has a npub.cash Lightning address"
+        >
+          <input
+            ref={inputRef}
+            type="text"
+            value={address}
+            onChange={handleInputChange}
+            placeholder="npub1abc...@npub.cash or username@npub.cash"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        <SetupField label="Wallet Name (optional)">
+          <input
+            type="text"
+            value={label}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setLabel(e.target.value)
+            }
+            placeholder="My npub.cash Wallet"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        {error && <SetupError>{error}</SetupError>}
+
+        {addressInfo && (
+          <SetupSuccess
+            title="npub.cash Address Valid!"
+            lines={[
+              {
+                label: "Address:",
+                value: <span className="font-mono">{addressInfo.address}</span>,
+              },
+              {
+                label: "Type:",
+                value: addressInfo.isNpub ? "Nostr Public Key (npub)" : "Username",
+              },
+              {
+                label: "Limits:",
+                value: `${addressInfo.minSats} - ${addressInfo.maxSats?.toLocaleString()} sats`,
+              },
+            ]}
+            note="Payments will be converted to Cashu ecash tokens. Claim them anytime using your Nostr key."
+          />
+        )}
+
+        <SetupPoints
+          title="How npub.cash works"
+          points={[
+            {
+              icon: <PointCheck />,
+              text: "Lightning payments are converted to Cashu ecash",
+            },
+            {
+              icon: <PointCheck />,
+              text: "Claim tokens anytime with your Nostr key (nsec)",
+            },
+            {
+              icon: <PointCheck />,
+              text: "Zero fees - npub.cash uses Blink (intraledger)",
+            },
+            { icon: <PointCheck />, text: "Enhanced privacy via blind signatures" },
+          ]}
+        />
+
+        <InfoBox icon={<InfoIcon size={18} className="text-bk-accent" />}>
+          <strong>No registration needed</strong> - every valid npub has an npub.cash
+          address automatically. Use a Cashu wallet like Minibits, Nutstash, or eNuts to
+          claim your tokens.
+        </InfoBox>
+      </SetupScreen>
+    )
+  }
 
   return (
     <div

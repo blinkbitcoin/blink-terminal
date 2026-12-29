@@ -2,6 +2,9 @@
  * TipProfileSettingsOverlay - Tip percentage profile selection
  * Extracted from Dashboard.js
  */
+import { useTheme } from "../../lib/hooks/useTheme"
+import { Card, Chip, Row, Screen, ScreenHeader } from "../ui/AppStyle"
+import { PlusIcon } from "../ui/icons"
 
 interface TipProfile {
   id: string
@@ -38,6 +41,110 @@ export default function TipProfileSettingsOverlay({
   getSelectionTileClasses,
   getSelectionTileActiveClasses,
 }: TipProfileSettingsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  const handleBack = () => {
+    setShowTipProfileSettings(false)
+    // If voucher wallet is connected, go back to % Settings menu
+    if (voucherWallet) {
+      setShowPercentSettings(true)
+    }
+  }
+
+  if (isBlinkClassic) {
+    return (
+      <Screen
+        header={<ScreenHeader title="Tip % Settings" onBack={handleBack} />}
+        bodyClassName="pt-2"
+      >
+        <div
+          className="flex flex-col gap-4"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <p className="text-bk-p3 text-bk-muted">
+            Select a tip profile based on your region. This determines the tip percentages
+            shown to customers.
+          </p>
+
+          {/* Custom Option (No Profile) */}
+          <Card>
+            <Row
+              title="Custom"
+              subtitle="Set your own tip percentages"
+              selected={!activeTipProfile}
+              onClick={() => {
+                setActiveTipProfile(null)
+              }}
+            />
+
+            {/* Custom Tip Percentages Editor (only visible when Custom is selected) */}
+            {!activeTipProfile && (
+              <div className="py-[14px]">
+                <label className="block text-bk-p3 text-bk-muted mb-3">
+                  Custom Tip Percentages
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {tipPresets.map((preset, index) => (
+                    <div
+                      key={index}
+                      className="flex items-center h-10 rounded-lg bg-bk-bg pl-1 pr-2"
+                    >
+                      <input
+                        type="number"
+                        value={preset}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                          const newPresets = [...tipPresets]
+                          newPresets[index] = parseFloat(e.target.value) || 0
+                          setTipPresets(newPresets)
+                        }}
+                        className="w-10 h-8 bg-transparent text-center text-bk-p2 text-bk-text focus:outline-none"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                      />
+                      <span className="text-bk-p3 text-bk-muted">%</span>
+                      {tipPresets.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTipPresets(tipPresets.filter((_, i) => i !== index))
+                          }
+                          className="ml-2 w-6 h-6 flex items-center justify-center rounded-full text-bk-error text-xl leading-none active:bg-bk-pressed"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <Chip className="mt-3" onClick={() => setTipPresets([...tipPresets, 5])}>
+                  <PlusIcon size={14} />
+                  Add Option
+                </Chip>
+              </div>
+            )}
+          </Card>
+
+          {/* Predefined Profiles */}
+          <Card>
+            {TIP_PROFILES.map((profile) => (
+              <Row
+                key={profile.id}
+                title={profile.name}
+                subtitle={`${profile.tipOptions.join("%, ")}%`}
+                selected={activeTipProfile?.id === profile.id}
+                onClick={() => {
+                  setActiveTipProfile(profile)
+                  setShowTipProfileSettings(false)
+                }}
+              />
+            ))}
+          </Card>
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

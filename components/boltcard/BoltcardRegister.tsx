@@ -13,6 +13,19 @@ import { QRCodeSVG } from "qrcode.react"
 import { useState, useEffect } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
+import {
+  Card,
+  ErrorBox,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  SecondaryButton,
+  SectionLabel,
+  SelectTile,
+  Spinner,
+  StatusPill,
+} from "../ui/AppStyle"
+import { CaretDownIcon, DownloadIcon, InfoIcon, NfcIcon } from "../ui/icons"
 
 import {
   CardCurrency,
@@ -79,6 +92,32 @@ const isIOS = (): boolean => {
   return /iPhone|iPad|iPod/i.test(navigator.userAgent)
 }
 
+/** App-style text input (Blink Dark / Blink Light). */
+const APP_INPUT_CLASS =
+  "w-full h-[50px] px-[14px] rounded-xl bg-bk-surface text-bk-p2 text-bk-text placeholder:text-bk-muted border border-transparent focus:border-bk-accent focus:outline-none"
+
+/** App-style field label. */
+const APP_LABEL_CLASS = "block text-bk-p3 text-bk-muted mb-2"
+
+/** App-style store link: a navigable Row inside a Card. */
+function AppStoreLinkRow({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block active:bg-bk-pressed transition-colors"
+    >
+      <Row
+        icon={<DownloadIcon size={20} />}
+        title={label}
+        titleClassName="text-bk-accent font-bold"
+        chevron
+      />
+    </a>
+  )
+}
+
 // ============================================================================
 // Component
 // ============================================================================
@@ -94,7 +133,7 @@ export default function BoltcardRegister({
   voucherWalletBtcId,
   voucherWalletUsdId,
 }: BoltcardRegisterProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   // Form state
   const [step, setStep] = useState<StepValue>(Steps.WALLET_SETTINGS)
@@ -808,6 +847,386 @@ export default function BoltcardRegister({
             Done
           </button>
         </div>
+      </div>
+    )
+  }
+
+  // ── App style (Blink Dark / Blink Light) ─────────────────────────
+  if (isBlinkClassic) {
+    const currencyUnit = walletCurrency === CardCurrency.USD ? "USD" : "sats"
+
+    const renderAppProgress = () => (
+      <div className="flex items-center justify-center gap-2 pt-2 mb-5">
+        {[Steps.WALLET_SETTINGS, Steps.PROGRAMMING_QR].map((s, index) => (
+          <div
+            key={s}
+            className={`w-2 h-2 rounded-full transition-colors ${
+              step === s
+                ? "bg-bk-accent"
+                : index < Object.values(Steps).indexOf(step)
+                  ? "bg-bk-success"
+                  : "bg-bk-neutral"
+            }`}
+          />
+        ))}
+      </div>
+    )
+
+    const renderAppCurrencyTile = (
+      value: CardCurrencyValue,
+      symbol: string,
+      label: string,
+    ) => (
+      <SelectTile
+        selected={walletCurrency === value}
+        onClick={() => setWalletCurrency(value)}
+        title={label}
+        trailing={
+          <span
+            className={`shrink-0 text-bk-h2 font-bold ${
+              walletCurrency === value ? "text-bk-accent" : "text-bk-muted"
+            }`}
+          >
+            {symbol}
+          </span>
+        }
+      />
+    )
+
+    let body: React.ReactNode = null
+    let footer: React.ReactNode = null
+
+    if (step === Steps.WALLET_SETTINGS) {
+      body = (
+        <>
+          <h2 className="text-bk-h2 font-bold text-bk-text mb-1">
+            Register New Boltcard
+          </h2>
+          <p className="text-bk-p3 text-bk-muted mb-5">
+            Configure your card settings. After registration, you&apos;ll receive a QR
+            code to program your NTAG424DNA card using the Bolt Card NFC Programmer app.
+          </p>
+
+          {/* Card Name */}
+          <div className="mb-5">
+            <label className={APP_LABEL_CLASS}>Card Name (optional)</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                setName(e.target.value)
+              }
+              placeholder="My Boltcard"
+              autoComplete="off"
+              className={APP_INPUT_CLASS}
+            />
+          </div>
+
+          {/* Wallet Currency Selection */}
+          <div className="mb-5">
+            <label className={APP_LABEL_CLASS}>Wallet Currency</label>
+            <div className="grid grid-cols-2 gap-2">
+              {renderAppCurrencyTile(CardCurrency.BTC, "₿", "Bitcoin (sats)")}
+              {renderAppCurrencyTile(CardCurrency.USD, "$", "Stablesats (USD)")}
+            </div>
+          </div>
+
+          {/* Spending Limits */}
+          <SectionLabel className="text-bk-text font-bold">
+            Spending Limits (optional)
+          </SectionLabel>
+          <div className="space-y-3 mb-5">
+            <div>
+              <label className={APP_LABEL_CLASS}>
+                Max per transaction ({currencyUnit})
+              </label>
+              <input
+                type="number"
+                value={maxTxAmount}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setMaxTxAmount(e.target.value)
+                }
+                placeholder={walletCurrency === CardCurrency.USD ? "50.00" : "50000"}
+                min="0"
+                step={walletCurrency === CardCurrency.USD ? "0.01" : "1"}
+                className={APP_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className={APP_LABEL_CLASS}>Daily limit ({currencyUnit})</label>
+              <input
+                type="number"
+                value={dailyLimit}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setDailyLimit(e.target.value)
+                }
+                placeholder={walletCurrency === CardCurrency.USD ? "100.00" : "100000"}
+                min="0"
+                step={walletCurrency === CardCurrency.USD ? "0.01" : "1"}
+                className={APP_INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          {/* Initial Balance */}
+          <SectionLabel className="text-bk-text font-bold">
+            Initial Balance (optional)
+          </SectionLabel>
+          <div>
+            <label className={APP_LABEL_CLASS}>Pre-fund card ({currencyUnit})</label>
+            <input
+              type="number"
+              value={initialBalance}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                setInitialBalance(e.target.value)
+              }
+              placeholder={walletCurrency === CardCurrency.USD ? "10.00" : "10000"}
+              min="0"
+              step={walletCurrency === CardCurrency.USD ? "0.01" : "1"}
+              className={APP_INPUT_CLASS}
+            />
+            <p className="text-bk-p4 text-bk-muted mt-2">
+              This is the card&apos;s spending allowance. It represents how much the card
+              is authorized to spend from the sending wallet.
+            </p>
+          </div>
+        </>
+      )
+
+      footer = (
+        <>
+          {error && <ErrorBox className="mb-2">{error}</ErrorBox>}
+          <PrimaryButton onClick={handleRegister} disabled={loading || isRegistering}>
+            {isRegistering ? (
+              <>
+                <Spinner size={20} className="" />
+                Creating...
+              </>
+            ) : (
+              "Create Card"
+            )}
+          </PrimaryButton>
+          <SecondaryButton onClick={onCancel}>Cancel</SecondaryButton>
+        </>
+      )
+    } else if (step === Steps.PROGRAMMING_QR && registrationResult) {
+      const isDeeplinkFlow = registrationResult.flow === "deeplink"
+      const qrPayload = registrationResult.qrPayload || registrationResult.deeplink
+      const pendingReg = registrationResult.pendingRegistration
+
+      const handleOpenDeeplink = () => {
+        if (qrPayload) {
+          // On mobile, try to open the deeplink
+          window.location.href = qrPayload
+        }
+      }
+
+      const expiryTone =
+        expiresIn !== null && expiresIn < 60
+          ? "text-bk-error"
+          : expiresIn !== null && expiresIn < 300
+            ? "text-bk-warning"
+            : "text-bk-text-2"
+
+      body = (
+        <>
+          <div className="text-center mb-5">
+            <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-bk-surface flex items-center justify-center">
+              <NfcIcon size={28} className="text-bk-accent" />
+            </div>
+            <h2 className="text-bk-h2 font-bold text-bk-text mb-1">Program Your Card</h2>
+            <p className="text-bk-p3 text-bk-muted">
+              {isMobile
+                ? "Open the NFC Programmer app to program your NTAG424DNA card."
+                : "Scan this QR code with the Bolt Card NFC Programmer app to program your NTAG424DNA card."}
+            </p>
+          </div>
+
+          {/* Expiry countdown */}
+          {isDeeplinkFlow && expiresIn !== null && (
+            <div
+              className={`text-center py-2 mb-4 rounded-xl bg-bk-surface text-bk-p3 ${expiryTone}`}
+            >
+              Expires in{" "}
+              <span className="font-mono font-bold">{formatCountdown(expiresIn)}</span>
+            </div>
+          )}
+
+          {/* App download links - shown prominently on mobile */}
+          {isMobile && qrPayload && (
+            <div className="mb-5">
+              <SectionLabel>Don&apos;t have the NFC Programmer app?</SectionLabel>
+              <Card>
+                {isAndroidDevice && (
+                  <AppStoreLinkRow
+                    href="https://play.google.com/store/apps/details?id=com.lightningnfcapp"
+                    label="Get on Google Play"
+                  />
+                )}
+                {isIOSDevice && (
+                  <AppStoreLinkRow
+                    href="https://apps.apple.com/app/boltcard-nfc-programmer/id6450968873"
+                    label="Get on App Store"
+                  />
+                )}
+                {!isAndroidDevice && !isIOSDevice && (
+                  <>
+                    <AppStoreLinkRow
+                      href="https://play.google.com/store/apps/details?id=com.lightningnfcapp"
+                      label="Google Play"
+                    />
+                    <AppStoreLinkRow
+                      href="https://apps.apple.com/app/boltcard-nfc-programmer/id6450968873"
+                      label="App Store"
+                    />
+                  </>
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* QR Code section - collapsible on mobile */}
+          {qrPayload && (
+            <Card className="mb-5">
+              {isMobile && (
+                <Row
+                  onClick={() => setShowQR(!showQR)}
+                  title="Or scan with another device"
+                  trailing={
+                    <CaretDownIcon
+                      size={20}
+                      className={`shrink-0 text-bk-accent transition-transform ${
+                        showQR ? "rotate-180" : ""
+                      }`}
+                    />
+                  }
+                />
+              )}
+              {(showQR || !isMobile) && (
+                <div className="py-4">
+                  <div className="flex justify-center mb-3">
+                    <div className="bg-white rounded-xl p-5">
+                      <QRCodeSVG
+                        value={qrPayload}
+                        size={200}
+                        level="M"
+                        includeMargin={false}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-bk-p4 text-bk-muted text-center">
+                    Scan with Bolt Card NFC Programmer app
+                  </p>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* Card info summary */}
+          {pendingReg && (
+            <Card className="mb-5">
+              {pendingReg.name && (
+                <Row title="Name" value={pendingReg.name} className="min-h-0 py-2.5" />
+              )}
+              <Row
+                title="Currency"
+                value={pendingReg.walletCurrency || walletCurrency}
+                className="min-h-0 py-2.5"
+              />
+              <Row
+                title="Status"
+                trailing={<StatusPill tone="warning">Awaiting Programming</StatusPill>}
+                className="min-h-0 py-2.5"
+              />
+            </Card>
+          )}
+
+          {/* Instructions */}
+          <InfoBox icon={<InfoIcon size={20} />} className="mb-5">
+            <h5 className="text-bk-p3 font-bold text-bk-text mb-2">Programming Steps:</h5>
+            <ol className="space-y-1 list-decimal list-inside">
+              {isMobile ? (
+                <>
+                  <li>Tap &quot;Open in NFC Programmer&quot; below</li>
+                  <li>The app will open and prompt you to tap your card</li>
+                  <li>Hold your NTAG424DNA card to your phone&apos;s NFC reader</li>
+                  <li>Wait for programming to complete</li>
+                  <li>Your card is ready! Top up to start using it</li>
+                </>
+              ) : (
+                <>
+                  <li>Open the Bolt Card NFC Programmer app on your phone</li>
+                  <li>Tap &quot;Scan QR&quot; or use camera to scan the code above</li>
+                  <li>Hold your NTAG424DNA card to your phone&apos;s NFC reader</li>
+                  <li>Wait for programming to complete</li>
+                  <li>Your card is ready! Top up to start using it</li>
+                </>
+              )}
+            </ol>
+          </InfoBox>
+
+          {/* App download links - for desktop users */}
+          {!isMobile && (
+            <div>
+              <SectionLabel>Don&apos;t have the app?</SectionLabel>
+              <Card>
+                <AppStoreLinkRow
+                  href="https://apps.apple.com/app/boltcard-nfc-programmer/id6450968873"
+                  label="iOS App Store"
+                />
+                <AppStoreLinkRow
+                  href="https://play.google.com/store/apps/details?id=com.lightningnfcapp"
+                  label="Google Play"
+                />
+              </Card>
+            </div>
+          )}
+        </>
+      )
+
+      footer = (
+        <>
+          {/* Primary action: Open in NFC Programmer (mobile only) */}
+          {isMobile && qrPayload && (
+            <PrimaryButton onClick={handleOpenDeeplink}>
+              <NfcIcon size={24} />
+              <span>Open in NFC Programmer</span>
+            </PrimaryButton>
+          )}
+          {isMobile && qrPayload ? (
+            <SecondaryButton onClick={onCancel}>Done</SecondaryButton>
+          ) : (
+            <PrimaryButton onClick={onCancel}>Done</PrimaryButton>
+          )}
+          <SecondaryButton
+            onClick={() => {
+              setStep(Steps.WALLET_SETTINGS)
+              setRegistrationResult(null)
+              setError(null)
+            }}
+          >
+            Back
+          </SecondaryButton>
+        </>
+      )
+    }
+
+    return (
+      <div
+        className="h-full flex flex-col bg-bk-bg"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-4">
+          <div className="max-w-md mx-auto w-full">
+            {renderAppProgress()}
+            {body}
+          </div>
+        </div>
+        {footer && (
+          <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+            <div className="max-w-md mx-auto w-full flex flex-col gap-1">{footer}</div>
+          </div>
+        )}
       </div>
     )
   }

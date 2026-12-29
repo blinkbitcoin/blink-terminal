@@ -10,6 +10,8 @@ import type {
   SplitRecipient,
   RecipientValidationState,
 } from "../../lib/hooks/useSplitProfiles"
+import { Card, PrimaryButton, Row, Screen, ScreenHeader } from "../ui/AppStyle"
+import { CheckCircleIcon, PlusIcon, WarningIcon } from "../ui/icons"
 
 interface SplitSettingsOverlayProps {
   authMode: AuthMode
@@ -70,6 +72,205 @@ export default function SplitSettingsOverlay({
 }: SplitSettingsOverlayProps) {
   const lnAddressDomain = getLnAddressDomain()
 
+  const openNewProfile = () => {
+    setEditingSplitProfile(null)
+    setNewSplitProfileLabel("")
+    setNewSplitProfileRecipients([])
+    setNewRecipientInput("")
+    setRecipientValidation({
+      status: null,
+      message: "",
+      isValidating: false,
+    })
+    setSplitProfileError(null)
+    setUseCustomWeights(false)
+    setShowCreateSplitProfile(true)
+  }
+
+  const selectProfile = (id: string | null) => {
+    setActiveSplitProfileById(id)
+    setShowTipSettings(false)
+  }
+
+  const editProfile = (profile: SplitProfile) => {
+    setEditingSplitProfile(profile)
+    setNewSplitProfileLabel(profile.label)
+    // Initialize recipients array from profile with weights
+    const recipients: SplitRecipient[] =
+      profile.recipients?.map((r) => ({
+        username: r.username,
+        validated: true,
+        type: r.type || "blink",
+        weight: r.share || 100 / (profile.recipients?.length || 1),
+      })) || []
+    setNewSplitProfileRecipients(recipients)
+    // Check if profile uses custom weights (not evenly distributed)
+    const evenShareLocal = 100 / (recipients.length || 1)
+    const hasCustomWeightsLocal = recipients.some(
+      (r) => Math.abs((r.weight || 0) - evenShareLocal) > 0.01,
+    )
+    setUseCustomWeights(hasCustomWeightsLocal)
+    setNewRecipientInput("")
+    setRecipientValidation({
+      status: null,
+      message: "",
+      isValidating: false,
+    })
+    setSplitProfileError(null)
+    setShowCreateSplitProfile(true)
+  }
+
+  const removeProfile = async (id: string) => {
+    if (confirm("Delete this split profile?")) {
+      await deleteSplitProfile(id)
+    }
+  }
+
+  const recipientSummary = (profile: SplitProfile) => {
+    // Check if profile uses custom weights (not evenly distributed)
+    const evenShare = 100 / (profile.recipients?.length || 1)
+    const hasCustomWeights = profile.recipients?.some(
+      (r) => Math.abs((r.share || evenShare) - evenShare) > 0.01,
+    )
+    return hasCustomWeights
+      ? profile.recipients
+          .map((r) => {
+            const name =
+              r.type === "npub_cash" ? r.username : `${r.username}@${lnAddressDomain}`
+            return `${name} (${Math.round(r.share || evenShare)}%)`
+          })
+          .join(", ")
+      : profile.recipients
+          .map((r) =>
+            r.type === "npub_cash" ? r.username : `${r.username}@${lnAddressDomain}`,
+          )
+          .join(", ")
+  }
+
+  if (isBlinkClassic) {
+    return (
+      <Screen
+        header={
+          <ScreenHeader title="Payment Splits" onBack={() => setShowTipSettings(false)} />
+        }
+        bodyClassName="pt-2"
+        footer={
+          authMode === "nostr" ? (
+            <PrimaryButton onClick={openNewProfile}>
+              <PlusIcon size={20} />
+              <span>New Split Profile</span>
+            </PrimaryButton>
+          ) : undefined
+        }
+      >
+        <div
+          className="flex flex-col gap-4"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          {/* Temporarily unavailable notice */}
+          {!isSplitPaymentsEnabled() && (
+            <div className="rounded-xl border border-bk-warning p-[14px] flex gap-3">
+              <WarningIcon size={20} className="shrink-0 text-bk-warning" />
+              <div className="flex-1 min-w-0">
+                <h3 className="text-bk-p3 font-bold text-bk-text">
+                  Temporarily unavailable
+                </h3>
+                <p className="mt-1 text-bk-p4 text-bk-text-2">
+                  Split Payments are paused while we move payments off the intermediary
+                  account. Your profiles below are saved and will work again once the
+                  feature returns.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* None Option */}
+          <Card>
+            <Row
+              title="None"
+              subtitle="Payment splits disabled"
+              selected={!activeSplitProfile}
+              onClick={() => selectProfile(null)}
+            />
+          </Card>
+
+          {/* Loading State */}
+          {splitProfilesLoading && (
+            <div className="flex justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-2 border-bk-accent border-t-transparent"></div>
+            </div>
+          )}
+
+          {/* Split Profiles List */}
+          {!splitProfilesLoading &&
+            splitProfiles.map((profile) => (
+              <Card key={profile.id}>
+                <button
+                  type="button"
+                  onClick={() => selectProfile(profile.id)}
+                  className="w-full flex items-center gap-3 py-[14px] text-left active:bg-bk-pressed transition-colors"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-bk-p2 text-bk-text">{profile.label}</span>
+                    <span className="block text-bk-p4 text-bk-muted break-words">
+                      {recipientSummary(profile)}
+                    </span>
+                  </span>
+                  {activeSplitProfile?.id === profile.id && (
+                    <CheckCircleIcon size={20} className="shrink-0 text-bk-success" />
+                  )}
+                </button>
+                {/* Edit/Delete Actions */}
+                <div className="flex">
+                  <button
+                    type="button"
+                    onClick={() => editProfile(profile)}
+                    className="flex-1 h-11 text-bk-p2 font-bold text-bk-accent active:bg-bk-pressed"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeProfile(profile.id)}
+                    className="flex-1 h-11 text-bk-p2 font-bold text-bk-error active:bg-bk-pressed"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </Card>
+            ))}
+
+          {/* No Profiles Yet Message */}
+          {!splitProfilesLoading &&
+            splitProfiles.length === 0 &&
+            authMode === "nostr" && (
+              <Card divided={false} className="py-6 text-center">
+                <p className="mb-2 text-bk-p2 font-bold text-bk-text">
+                  No split profiles yet
+                </p>
+                <p className="text-bk-p3 text-bk-muted">
+                  Create a split profile to automatically share a portion of payments with
+                  another Blink user.
+                </p>
+              </Card>
+            )}
+
+          {/* Not Signed In Message */}
+          {authMode !== "nostr" && (
+            <Card divided={false} className="py-6 text-center">
+              <p className="mb-2 text-bk-p2 font-bold text-bk-text">
+                Sign in with Nostr to use split profiles
+              </p>
+              <p className="text-bk-p3 text-bk-muted">
+                Split profiles are synced across devices and require Nostr authentication.
+              </p>
+            </Card>
+          )}
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div
@@ -119,20 +320,7 @@ export default function SplitSettingsOverlay({
             {/* Create New Profile Button */}
             {authMode === "nostr" && (
               <button
-                onClick={() => {
-                  setEditingSplitProfile(null)
-                  setNewSplitProfileLabel("")
-                  setNewSplitProfileRecipients([])
-                  setNewRecipientInput("")
-                  setRecipientValidation({
-                    status: null,
-                    message: "",
-                    isValidating: false,
-                  })
-                  setSplitProfileError(null)
-                  setUseCustomWeights(false)
-                  setShowCreateSplitProfile(true)
-                }}
+                onClick={openNewProfile}
                 className={`w-full py-3 text-sm font-medium rounded-xl transition-colors flex items-center justify-center gap-2 ${
                   isBlinkClassic
                     ? "bg-blink-classic-amber text-black hover:bg-blink-classic-amber/90"
@@ -146,10 +334,7 @@ export default function SplitSettingsOverlay({
 
             {/* None Option */}
             <button
-              onClick={() => {
-                setActiveSplitProfileById(null)
-                setShowTipSettings(false)
-              }}
+              onClick={() => selectProfile(null)}
               className={`w-full p-4 transition-all ${
                 !activeSplitProfile
                   ? getSubmenuOptionActiveClasses()
@@ -183,12 +368,6 @@ export default function SplitSettingsOverlay({
             {/* Split Profiles List */}
             {!splitProfilesLoading &&
               splitProfiles.map((profile) => {
-                // Check if profile uses custom weights (not evenly distributed)
-                const evenShare = 100 / (profile.recipients?.length || 1)
-                const hasCustomWeights = profile.recipients?.some(
-                  (r) => Math.abs((r.share || evenShare) - evenShare) > 0.01,
-                )
-
                 return (
                   <div
                     key={profile.id}
@@ -198,13 +377,7 @@ export default function SplitSettingsOverlay({
                         : getSubmenuOptionClasses()
                     }`}
                   >
-                    <button
-                      onClick={() => {
-                        setActiveSplitProfileById(profile.id)
-                        setShowTipSettings(false)
-                      }}
-                      className="w-full"
-                    >
+                    <button onClick={() => selectProfile(profile.id)} className="w-full">
                       <div className="flex items-center justify-between">
                         <div className="text-left">
                           <h3
@@ -213,23 +386,7 @@ export default function SplitSettingsOverlay({
                             {profile.label}
                           </h3>
                           <p className={`text-sm ${getSecondaryTextClasses()}`}>
-                            {hasCustomWeights
-                              ? profile.recipients
-                                  .map((r) => {
-                                    const name =
-                                      r.type === "npub_cash"
-                                        ? r.username
-                                        : `${r.username}@${lnAddressDomain}`
-                                    return `${name} (${Math.round(r.share || evenShare)}%)`
-                                  })
-                                  .join(", ")
-                              : profile.recipients
-                                  .map((r) =>
-                                    r.type === "npub_cash"
-                                      ? r.username
-                                      : `${r.username}@${lnAddressDomain}`,
-                                  )
-                                  .join(", ")}
+                            {recipientSummary(profile)}
                           </p>
                         </div>
                         {activeSplitProfile?.id === profile.id && (
@@ -242,33 +399,7 @@ export default function SplitSettingsOverlay({
                       className={`flex gap-2 mt-3 pt-3 border-t ${isBlinkClassic ? (isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light") : "border-gray-200 dark:border-gray-700"}`}
                     >
                       <button
-                        onClick={() => {
-                          setEditingSplitProfile(profile)
-                          setNewSplitProfileLabel(profile.label)
-                          // Initialize recipients array from profile with weights
-                          const recipients: SplitRecipient[] =
-                            profile.recipients?.map((r) => ({
-                              username: r.username,
-                              validated: true,
-                              type: r.type || "blink",
-                              weight: r.share || 100 / (profile.recipients?.length || 1),
-                            })) || []
-                          setNewSplitProfileRecipients(recipients)
-                          // Check if profile uses custom weights (not evenly distributed)
-                          const evenShareLocal = 100 / (recipients.length || 1)
-                          const hasCustomWeightsLocal = recipients.some(
-                            (r) => Math.abs((r.weight || 0) - evenShareLocal) > 0.01,
-                          )
-                          setUseCustomWeights(hasCustomWeightsLocal)
-                          setNewRecipientInput("")
-                          setRecipientValidation({
-                            status: null,
-                            message: "",
-                            isValidating: false,
-                          })
-                          setSplitProfileError(null)
-                          setShowCreateSplitProfile(true)
-                        }}
+                        onClick={() => editProfile(profile)}
                         className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                           isBlinkClassic
                             ? `${getSecondaryTextClasses()} hover:text-blink-classic-amber border ${isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light"}`
@@ -278,11 +409,7 @@ export default function SplitSettingsOverlay({
                         Edit
                       </button>
                       <button
-                        onClick={async () => {
-                          if (confirm("Delete this split profile?")) {
-                            await deleteSplitProfile(profile.id)
-                          }
-                        }}
+                        onClick={() => removeProfile(profile.id)}
                         className={`flex-1 py-2 text-sm rounded-lg text-red-500 hover:text-red-700 border transition-colors ${
                           isBlinkClassic
                             ? isBlinkClassicDark

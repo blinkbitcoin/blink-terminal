@@ -1,7 +1,9 @@
 import type { ExchangeRateData } from "../../lib/hooks/useExchangeRate"
+import { useTheme } from "../../lib/hooks/useTheme"
 import type { VoucherWallet } from "../../lib/hooks/useVoucherWalletState"
 import type { BitcoinFormatPreference } from "../../lib/number-format"
 import { BoltcardSection } from "../boltcard"
+import { ScreenHeader } from "../ui/AppStyle"
 
 interface BoltcardsOverlayProps {
   voucherWallet: VoucherWallet | null
@@ -28,6 +30,32 @@ export default function BoltcardsOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: BoltcardsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  if (isBlinkClassic) {
+    // App style: full-height screen; BoltcardSection scrolls its list and pins
+    // "Add Card" to the bottom.
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-bk-bg flex flex-col"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <ScreenHeader title="Boltcards" onBack={() => setShowBoltcards(false)} />
+        <div className="flex-1 min-h-0 w-full max-w-md mx-auto">
+          <BoltcardSection
+            voucherWallet={voucherWallet}
+            voucherWalletBtcId={voucherWalletBtcId}
+            voucherWalletUsdId={voucherWalletUsdId}
+            voucherWalletBtcBalance={voucherWalletBalance ?? 0}
+            voucherWalletUsdBalance={voucherWalletUsdBalance ?? 0}
+            exchangeRate={exchangeRate?.satPriceInCurrency ?? null}
+            bitcoinFormat={bitcoinFormat}
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div className="min-h-screen">

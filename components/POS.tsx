@@ -37,6 +37,8 @@ import {
 
 import type { UseNFCReturn } from "./NFCPayment"
 import Numpad from "./Numpad"
+import { Chip, ScreenHeader, SecondaryButton } from "./ui/AppStyle"
+import { CopyIcon, NfcIcon } from "./ui/icons"
 
 interface TipRecipient {
   username: string
@@ -379,6 +381,13 @@ const POS = forwardRef<POSRef, POSProps>(
         2: "text-xl md:text-2xl",
         1: "text-lg md:text-xl",
       }
+
+      // Blink themes: the POS total is the hero (80px bold, Blink app). Only the
+      // maximum step grows; the thresholds above still decide when to shrink.
+      // 80px fits up to 8 characters ("$1,234.5") on a 390px screen; the rest of
+      // the top step ("CHF 12.50", "P 1,000.00") stays at 72px so it never wraps.
+      if (isBlinkClassic && finalSize === 7)
+        return totalLength <= 8 ? "text-bk-amount" : "text-7xl"
 
       return sizeClasses[finalSize] || sizeClasses[1]
     }
@@ -1695,6 +1704,99 @@ const POS = forwardRef<POSRef, POSProps>(
       )
     }
 
+    if (invoice && isBlinkClassic) {
+      // App-style invoice (Blink themes). Same data, NFC and polling as below;
+      // only the presentation differs.
+      const pr = invoice.paymentRequest
+      return (
+        <div
+          className="h-full flex flex-col bg-bk-bg overflow-hidden"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <ScreenHeader
+            title="Lightning invoice"
+            onBack={handleClear}
+            className="px-0"
+            trailing={
+              nfcState && nfcState.isNfcSupported ? (
+                <button
+                  onClick={nfcState.activateNfcScan}
+                  disabled={nfcState.hasNFCPermission}
+                  className={`p-1 rounded-full disabled:cursor-default ${nfcState.hasNFCPermission ? "text-bk-success" : "text-bk-accent"}`}
+                  aria-label={
+                    nfcState.hasNFCPermission ? "NFC Activated" : "Activate NFC"
+                  }
+                  title={
+                    nfcState.hasNFCPermission
+                      ? "NFC ready - tap your card now"
+                      : "Click to activate NFC"
+                  }
+                >
+                  <NfcIcon size={24} />
+                </button>
+              ) : null
+            }
+          />
+
+          <div className="flex-1 overflow-y-auto overscroll-contain flex flex-col">
+            {/* Amount */}
+            <div className="text-center pt-1 pb-4">
+              <div
+                className="text-[56px] leading-none font-bold text-bk-text"
+                data-testid="invoice-amount"
+              >
+                {!isBitcoinCurrency(invoice.displayCurrency as string)
+                  ? formatDisplayAmount(
+                      invoice.displayAmount as number,
+                      invoice.displayCurrency as string,
+                    )
+                  : formatDisplayAmount(
+                      invoice.satAmount || (invoice.displayAmount as number),
+                      invoice.displayCurrency as string,
+                    )}
+              </div>
+              {!isBitcoinCurrency(invoice.displayCurrency as string) && (
+                <div className="text-bk-p1 text-bk-muted mt-1">
+                  {formatNumber(invoice.satAmount as number, numberFormat, 0)} sats
+                </div>
+              )}
+            </div>
+
+            {/* QR code and invoice */}
+            <div
+              className="flex flex-col items-center gap-4 px-0"
+              data-testid="invoice-container"
+            >
+              <div className="bg-white p-5 rounded-xl" data-testid="invoice-qr">
+                <QRCode value={pr} size={250} bgColor="#ffffff" fgColor="#000000" />
+              </div>
+
+              <input
+                type="text"
+                value={pr}
+                readOnly
+                autoComplete="off"
+                data-1p-ignore
+                data-lpignore="true"
+                data-testid="invoice-string"
+                aria-label="Lightning invoice"
+                className="w-full max-w-[290px] bg-transparent border-0 p-0 text-center text-bk-p3 text-bk-text truncate focus:outline-none"
+              />
+
+              <Chip onClick={() => copyToClipboard(pr)} data-testid="copy-invoice">
+                <CopyIcon size={16} />
+                Copy
+              </Chip>
+            </div>
+          </div>
+
+          <div className="shrink-0 pb-4 pt-2">
+            <SecondaryButton onClick={handleClear}>Cancel</SecondaryButton>
+          </div>
+        </div>
+      )
+    }
+
     if (invoice) {
       return (
         <div
@@ -1859,16 +1961,20 @@ const POS = forwardRef<POSRef, POSProps>(
 
     return (
       <div
-        className="h-full flex flex-col bg-white dark:bg-black relative"
+        className={`h-full flex flex-col relative ${isBlinkClassic ? "bg-bk-bg" : "bg-white dark:bg-black"}`}
         style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
       >
-        {/* Compact Amount Display */}
-        <div className="px-4">
+        {/* Compact Amount Display (Blink themes: centred between pills and keypad) */}
+        <div
+          className={
+            isBlinkClassic ? "flex-1 min-h-0 flex flex-col justify-center px-4" : "px-4"
+          }
+        >
           <div className="text-center">
             <div className="text-center">
               <div
                 data-testid="amount-display"
-                className={`font-inter-tight font-semibold text-gray-800 dark:text-gray-100 min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${
+                className={`font-inter-tight ${isBlinkClassic ? "font-bold text-bk-text" : "font-semibold text-gray-800 dark:text-gray-100"} min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${
                   showTipDialog
                     ? getDynamicFontSize(
                         formatDisplayAmount(
@@ -1907,12 +2013,18 @@ const POS = forwardRef<POSRef, POSProps>(
                   </div>
                 ) : total > 0 ? (
                   <div className="max-w-full flex flex-wrap items-center justify-center gap-2">
-                    {renderStyledAmount(total, displayCurrency, "text-blink-accent")}
+                    {renderStyledAmount(
+                      total,
+                      displayCurrency,
+                      isBlinkClassic ? "text-bk-accent" : "text-blink-accent",
+                    )}
                     {amount && (
                       <span
                         className={`text-gray-600 dark:text-gray-400 ${
                           // Secondary amount is 2 sizes smaller than main amount (with desktop scaling)
-                          getDynamicFontSize(amount).includes("text-6xl")
+                          getDynamicFontSize(amount).match(
+                            /text-6xl|text-7xl|text-bk-amount/,
+                          )
                             ? "text-4xl md:text-5xl"
                             : getDynamicFontSize(amount).includes("text-5xl")
                               ? "text-3xl md:text-4xl"
@@ -1943,7 +2055,7 @@ const POS = forwardRef<POSRef, POSProps>(
               </div>
               {selectedTipPercent > 0 && (
                 <div
-                  className={`text-green-600 dark:text-green-400 font-semibold max-w-full overflow-hidden px-2 ${getDynamicFontSize(formatDisplayAmount(getTipAmount(), displayCurrency)).includes("text-6xl") ? "text-2xl md:text-3xl" : getDynamicFontSize(formatDisplayAmount(getTipAmount(), displayCurrency)).includes("text-5xl") ? "text-xl md:text-2xl" : "text-lg md:text-xl"}`}
+                  className={`text-green-600 dark:text-green-400 font-semibold max-w-full overflow-hidden px-2 ${getDynamicFontSize(formatDisplayAmount(getTipAmount(), displayCurrency)).match(/text-6xl|text-7xl|text-bk-amount/) ? "text-2xl md:text-3xl" : getDynamicFontSize(formatDisplayAmount(getTipAmount(), displayCurrency)).includes("text-5xl") ? "text-xl md:text-2xl" : "text-lg md:text-xl"}`}
                 >
                   + {selectedTipPercent}% tip (
                   {renderStyledAmount(getTipAmount(), displayCurrency)})
@@ -1961,7 +2073,13 @@ const POS = forwardRef<POSRef, POSProps>(
                 </div>
               )}
             </div>
-            <div className="text-sm text-gray-600 dark:text-gray-400">
+            <div
+              className={
+                isBlinkClassic
+                  ? "text-bk-p1 text-bk-muted mt-0.5"
+                  : "text-sm text-gray-600 dark:text-gray-400"
+              }
+            >
               <div className="mb-1 min-h-[20px] max-w-full overflow-x-auto px-2">
                 {items.length > 0 ? (
                   <div className="whitespace-nowrap">
@@ -1973,12 +2091,16 @@ const POS = forwardRef<POSRef, POSProps>(
                       ` = ${formatDisplayAmount(total + (parseFloat(amount) || 0), displayCurrency)}`}
                   </div>
                 ) : !isBitcoinCurrency(displayCurrency) ? (
-                  `(${getSatsEquivalent(parseFloat(amount) || 0)} sats)`
+                  isBlinkClassic ? (
+                    `${getSatsEquivalent(parseFloat(amount) || 0)} sats`
+                  ) : (
+                    `(${getSatsEquivalent(parseFloat(amount) || 0)} sats)`
+                  )
                 ) : null}
               </div>
             </div>
             {/* Reserve space for consistency with voucher screens that show balance warnings */}
-            <div className="min-h-[20px]"></div>
+            {!isBlinkClassic && <div className="min-h-[20px]"></div>}
             {/* Error Message - inline below amount */}
             {error && (
               <div className="mt-2 bg-red-100 dark:bg-red-900 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-200 px-3 py-2 rounded text-sm animate-pulse">
@@ -1989,9 +2111,15 @@ const POS = forwardRef<POSRef, POSProps>(
         </div>
 
         {/* Redesigned Numpad - Scaled up for better visibility on desktop, original on mobile */}
-        <div className="flex-1 px-4 pb-4 relative">
+        <div
+          className={
+            isBlinkClassic
+              ? "shrink-0 px-[15px] pt-[10px] relative"
+              : "flex-1 px-4 pb-4 relative"
+          }
+        >
           {/* Spacer to align numpad with item list (below Search/Add Item row level) */}
-          <div className="h-16 mb-2"></div>
+          {!isBlinkClassic && <div className="h-16 mb-2"></div>}
           <Numpad
             theme={theme}
             layout={numpadLayout}

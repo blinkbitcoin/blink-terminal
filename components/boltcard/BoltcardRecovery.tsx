@@ -15,6 +15,26 @@ import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
+import {
+  Card,
+  Chip,
+  ErrorBox,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+  SectionLabel,
+  Spinner,
+} from "../ui/AppStyle"
+import {
+  CaretDownIcon,
+  CheckCircleIcon,
+  CopyIcon,
+  DownloadIcon,
+  InfoIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 // ============================================================================
 // Types & Interfaces
@@ -36,12 +56,38 @@ interface BoltcardRecoveryProps {
   onClose: () => void
 }
 
+/** App-style text input (Blink Dark / Blink Light). */
+const APP_INPUT_CLASS =
+  "w-full h-[50px] px-[14px] rounded-xl bg-bk-surface text-bk-p2 text-bk-text placeholder:text-bk-muted border border-transparent focus:border-bk-accent focus:outline-none"
+
+/** Form id so the pinned footer button can submit the UID form. */
+const APP_FORM_ID = "boltcard-recovery-form"
+
+/** App-style store link: a navigable Row inside a Card. */
+function AppStoreLinkRow({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block active:bg-bk-pressed transition-colors"
+    >
+      <Row
+        icon={<DownloadIcon size={20} />}
+        title={label}
+        titleClassName="text-bk-accent font-bold"
+        chevron
+      />
+    </a>
+  )
+}
+
 // ============================================================================
 // Component
 // ============================================================================
 
 export default function BoltcardRecovery({ onClose }: BoltcardRecoveryProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   const [uid, setUid] = useState("")
   const [version, setVersion] = useState("1")
@@ -133,6 +179,277 @@ export default function BoltcardRecovery({ onClose }: BoltcardRecoveryProps) {
   }
 
   const wipeJsonString = wipeKeys?.wipeJson ? JSON.stringify(wipeKeys.wipeJson) : null
+
+  // ── App style (Blink Dark / Blink Light): full-height screen ─────
+  if (isBlinkClassic) {
+    let body: React.ReactNode
+    let footer: React.ReactNode
+
+    if (!wipeKeys) {
+      body = (
+        <>
+          {/* Introduction */}
+          <InfoBox icon={<InfoIcon size={20} />} className="mb-5 text-bk-p3">
+            Use this tool if you&apos;ve deleted a card from BlinkPOS but the physical
+            card still has keys programmed. Enter the card&apos;s UID to recover the wipe
+            keys.
+          </InfoBox>
+
+          {/* UID Input Form */}
+          <form id={APP_FORM_ID} onSubmit={handleSubmit} className="space-y-5 mb-5">
+            <div>
+              <label className="block text-bk-p3 text-bk-muted mb-2">Card UID</label>
+              <input
+                type="text"
+                value={uid}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setUid(e.target.value.toUpperCase())
+                }
+                placeholder="04A39493CC8680"
+                maxLength={20}
+                className={`${APP_INPUT_CLASS} font-mono`}
+              />
+              <p className="mt-2 text-bk-p4 text-bk-muted">
+                14 hex characters (7 bytes). Find this on the card or use an NFC reader
+                app.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-bk-p3 text-bk-muted mb-2">
+                Key Version (optional)
+              </label>
+              <div className="relative">
+                <select
+                  value={version}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                    setVersion(e.target.value)
+                  }
+                  className={`${APP_INPUT_CLASS} appearance-none pr-10`}
+                >
+                  <option value="1">Version 1 (most common)</option>
+                  <option value="2">Version 2</option>
+                  <option value="3">Version 3</option>
+                  <option value="4">Version 4</option>
+                  <option value="5">Version 5</option>
+                </select>
+                <CaretDownIcon
+                  size={18}
+                  className="pointer-events-none absolute right-[14px] top-1/2 -translate-y-1/2 text-bk-accent"
+                />
+              </div>
+              <p className="mt-2 text-bk-p4 text-bk-muted">
+                If reset fails, try other versions. Cards increment version when
+                re-programmed.
+              </p>
+            </div>
+          </form>
+
+          {/* App download links */}
+          <SectionLabel>Need the NFC Programmer app?</SectionLabel>
+          <Card>
+            <AppStoreLinkRow
+              href="https://play.google.com/store/apps/details?id=com.lightningnfcapp"
+              label="Google Play"
+            />
+            <AppStoreLinkRow
+              href="https://apps.apple.com/app/boltcard-nfc-programmer/id6450968873"
+              label="App Store"
+            />
+          </Card>
+        </>
+      )
+
+      footer = (
+        <>
+          {error && <ErrorBox className="mb-2">{error}</ErrorBox>}
+          <PrimaryButton
+            type="submit"
+            form={APP_FORM_ID}
+            disabled={loading || !uid.trim()}
+          >
+            {loading ? (
+              <>
+                <Spinner size={20} className="" />
+                Recovering Keys...
+              </>
+            ) : (
+              "Recover Keys"
+            )}
+          </PrimaryButton>
+        </>
+      )
+    } else if (!keysRevealed) {
+      // Success - Security Warning
+      body = (
+        <div className="bg-bk-surface rounded-xl p-[14px] border border-bk-warning">
+          <h5 className="text-bk-p2 font-bold mb-2 flex items-center gap-2 text-bk-warning">
+            <WarningIcon size={20} />
+            Security Warning
+          </h5>
+          <p className="text-bk-p3 text-bk-text-2 mb-3">
+            The keys you are about to view are sensitive cryptographic secrets.
+            <strong className="text-bk-text">
+              {" "}
+              Anyone with access to these keys can reset your card.
+            </strong>
+          </p>
+          <ul className="text-bk-p3 text-bk-text-2 space-y-1 list-disc list-inside">
+            <li>Do not share these keys with anyone</li>
+            <li>Do not screenshot or save them insecurely</li>
+            <li>Close this window after you&apos;re done</li>
+          </ul>
+        </div>
+      )
+
+      footer = (
+        <>
+          <PrimaryButton onClick={() => setKeysRevealed(true)}>
+            I Understand, Show Keys
+          </PrimaryButton>
+          <SecondaryButton onClick={handleReset}>Try Different UID</SecondaryButton>
+        </>
+      )
+    } else {
+      // Success - Keys Revealed
+      body = (
+        <>
+          {/* Card info */}
+          <Card className="mb-5">
+            <Row
+              title="Card UID"
+              titleClassName="text-bk-muted"
+              trailing={
+                <span className="shrink-0 font-mono text-bk-p3 text-bk-text">
+                  {wipeKeys.uid?.toUpperCase() || uid.toUpperCase()}
+                </span>
+              }
+              className="min-h-0 py-2.5"
+            />
+            <Row
+              title="Key Version"
+              titleClassName="text-bk-muted"
+              trailing={
+                <span className="shrink-0 text-bk-p3 text-bk-text">
+                  {wipeKeys.keyVersion || version}
+                </span>
+              }
+              className="min-h-0 py-2.5"
+            />
+          </Card>
+
+          {/* Wipe JSON QR Code */}
+          {wipeJsonString && (
+            <Card divided={false} className="py-4 mb-5">
+              <p className="text-bk-p4 text-bk-muted text-center mb-3">
+                Scan with NFC Programmer app (Reset screen)
+              </p>
+              <div className="flex justify-center mb-4">
+                <div className="bg-white rounded-xl p-5">
+                  <QRCodeSVG
+                    value={wipeJsonString}
+                    size={180}
+                    level="M"
+                    includeMargin={false}
+                  />
+                </div>
+              </div>
+              <div className="flex justify-center">
+                <Chip onClick={handleCopyWipeJson}>
+                  {copiedKey === "wipeJson" ? (
+                    <>
+                      <CheckCircleIcon size={16} />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <CopyIcon size={16} />
+                      Copy Wipe JSON
+                    </>
+                  )}
+                </Chip>
+              </div>
+            </Card>
+          )}
+
+          {/* Individual keys with copy buttons */}
+          <SectionLabel>Individual Keys (for manual entry)</SectionLabel>
+          <Card className="mb-5">
+            {wipeKeys.keys &&
+              Object.entries(wipeKeys.keys).map(([keyName, keyValue]) => (
+                <button
+                  key={keyName}
+                  type="button"
+                  onClick={() => handleCopyKey(keyName, keyValue)}
+                  className="w-full flex items-center gap-3 py-3 text-left transition-colors active:bg-bk-pressed"
+                >
+                  <span className="shrink-0 text-bk-p3 font-bold text-bk-accent">
+                    {keyName.toUpperCase()}
+                  </span>
+                  <span
+                    className={`flex-1 min-w-0 text-right font-mono text-bk-p4 break-all ${
+                      copiedKey === keyName
+                        ? "text-bk-success font-bold"
+                        : "text-bk-text-2"
+                    }`}
+                  >
+                    {copiedKey === keyName ? "Copied!" : keyValue}
+                  </span>
+                  {copiedKey === keyName ? (
+                    <CheckCircleIcon size={16} className="shrink-0 text-bk-success" />
+                  ) : (
+                    <CopyIcon size={16} className="shrink-0 text-bk-muted" />
+                  )}
+                </button>
+              ))}
+          </Card>
+
+          {/* Instructions */}
+          <InfoBox icon={<InfoIcon size={20} />} className="mb-5">
+            <h5 className="text-bk-p3 font-bold text-bk-text mb-2">How to Reset:</h5>
+            <ol className="space-y-1 list-decimal list-inside">
+              <li>Open the Bolt Card NFC Programmer app</li>
+              <li>Go to the &quot;Reset&quot; screen</li>
+              <li>Scan the QR code above, OR enter keys manually</li>
+              <li>Tap your card on your phone when prompted</li>
+              <li>Wait for reset to complete</li>
+            </ol>
+          </InfoBox>
+
+          {/* Version note */}
+          {wipeKeys.instructions?.versionNote && (
+            <InfoBox icon={<InfoIcon size={20} />}>
+              {wipeKeys.instructions.versionNote}
+            </InfoBox>
+          )}
+        </>
+      )
+
+      footer = (
+        <>
+          <PrimaryButton onClick={onClose}>Done</PrimaryButton>
+          <SecondaryButton onClick={handleReset}>
+            Try Different UID/Version
+          </SecondaryButton>
+        </>
+      )
+    }
+
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-bk-bg flex flex-col"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <ScreenHeader title="Recover Card Keys" onBack={onClose} />
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-4">
+          <div className="max-w-md mx-auto w-full">{body}</div>
+        </div>
+        <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+          <div className="max-w-md mx-auto w-full flex flex-col gap-1">{footer}</div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center">

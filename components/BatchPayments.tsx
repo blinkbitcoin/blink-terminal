@@ -2,6 +2,9 @@ import { useState, useCallback, useRef, useEffect, type JSX } from "react"
 
 import { generateTemplate } from "../lib/batch-payments"
 import { getApiUrl } from "../lib/config/api"
+import { useTheme } from "../lib/hooks/useTheme"
+
+import BatchPaymentsApp from "./BatchPaymentsApp"
 
 /**
  * Batch Payments Component
@@ -28,6 +31,7 @@ const STEPS = {
 } as const
 
 type StepValue = (typeof STEPS)[keyof typeof STEPS]
+export type BatchStepValue = StepValue
 
 interface BatchPaymentsProps {
   apiKey: string
@@ -37,7 +41,7 @@ interface BatchPaymentsProps {
   hideHeader?: boolean
 }
 
-interface ProgressState {
+export interface ProgressState {
   percent: number
   completed: number
   total: number
@@ -48,7 +52,7 @@ interface FeeBreakdownItem {
   feesSats: number
 }
 
-interface FeeSummary {
+export interface FeeSummary {
   totalAmountSats: number
   totalFeesSats: number
   grandTotalSats: number
@@ -79,7 +83,7 @@ interface ValidationSummary {
   byType: Record<string, number>
 }
 
-interface ValidationResults {
+export interface ValidationResults {
   batchId?: string
   summary: ValidationSummary
   results: ValidationResultEntry[]
@@ -103,7 +107,7 @@ interface ExecutionSummary {
   totalSentSats: number
 }
 
-interface ExecutionResults {
+export interface ExecutionResults {
   summary: ExecutionSummary
   results: ExecutionResultEntry[]
 }
@@ -132,6 +136,7 @@ export default function BatchPayments({
   hideHeader = false,
 }: BatchPaymentsProps) {
   // Step state
+  const { isBlinkClassic } = useTheme()
   const [currentStep, setCurrentStep] = useState<StepValue>(STEPS.UPLOAD)
 
   // Data state
@@ -524,6 +529,39 @@ export default function BatchPayments({
           </div>
         ))}
       </div>
+    )
+  }
+
+  // Blink themes: app-style steps, same state and handlers.
+  if (isBlinkClassic) {
+    return (
+      <BatchPaymentsApp
+        steps={STEPS}
+        currentStep={currentStep}
+        setCurrentStep={setCurrentStep}
+        csvContent={csvContent}
+        fileName={fileName}
+        error={error}
+        progress={progress}
+        simulatedProgress={simulatedProgress}
+        validationResults={validationResults}
+        feeSummary={feeSummary}
+        executionResults={executionResults}
+        balanceSats={balanceSats}
+        fileInputRef={fileInputRef}
+        onFileInputChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+          handleFileSelect(e)
+        }
+        handleDrop={handleDrop}
+        handleDragOver={handleDragOver}
+        handleDownloadTemplate={handleDownloadTemplate}
+        handleValidate={handleValidate}
+        handleExecute={handleExecute}
+        handleDownloadResults={handleDownloadResults}
+        handleReset={handleReset}
+        onClose={onClose}
+        hideHeader={hideHeader}
+      />
     )
   }
 

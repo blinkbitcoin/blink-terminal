@@ -1,7 +1,24 @@
 import { getApiUrl, isStaging } from "../../lib/config/api"
 import type { EditingWalletLabel } from "../../lib/hooks/useAccountManagement"
+import { useTheme } from "../../lib/hooks/useTheme"
 import type { VoucherWallet } from "../../lib/hooks/useVoucherWalletState"
 import { formatNumber, NumberFormatPreference } from "../../lib/number-format"
+import {
+  Card,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+  SectionLabel,
+} from "../ui/AppStyle"
+import {
+  ArrowsCounterClockwiseIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  InfoIcon,
+  WalletIcon,
+} from "../ui/icons"
 
 interface VoucherWalletOverlayProps {
   // State values
@@ -74,6 +91,449 @@ export default function VoucherWalletOverlay({
   getVoucherWalletKey,
   syncVoucherWalletToServer,
 }: VoucherWalletOverlayProps) {
+  const handleBack = () => {
+    setShowVoucherWalletSettings(false)
+    setVoucherWalletApiKey("")
+    setVoucherWalletLabel("")
+    setVoucherWalletError(null)
+    setVoucherWalletScopes(null)
+  }
+
+  const handleStartEditLabel = () => {
+    if (!voucherWallet) return
+    setEditingWalletLabel({ type: "sending" })
+    setEditedWalletLabel(voucherWallet.label || "")
+  }
+
+  const handleDeleteWallet = () => {
+    if (confirm("Delete this sending wallet?")) {
+      if (typeof window !== "undefined" && publicKey) {
+        const storageKey = getVoucherWalletKey(publicKey)
+        if (storageKey) {
+          localStorage.removeItem(storageKey)
+        }
+      }
+      setVoucherWallet(null)
+      // Sync deletion to server
+      syncVoucherWalletToServer(null)
+    }
+  }
+
+  const handleSaveLabel = () => {
+    // Update the label in voucherWallet
+    const updatedWallet: VoucherWallet = {
+      ...voucherWallet!,
+      label: editedWalletLabel.trim() || "Sending Wallet",
+    }
+    setVoucherWallet(updatedWallet)
+    // Save to localStorage
+    if (typeof window !== "undefined" && publicKey) {
+      const storageKey = getVoucherWalletKey(publicKey)
+      if (storageKey) {
+        localStorage.setItem(storageKey, JSON.stringify(updatedWallet))
+      }
+    }
+    // Sync to server
+    syncVoucherWalletToServer(updatedWallet)
+    // Close the edit form
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  const handleCancelEditLabel = () => {
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  const handleAddWallet = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!voucherWalletApiKey.trim()) {
+      setVoucherWalletError("Please enter an API key")
+      return
+    }
+
+    setVoucherWalletLoading(true)
+    setVoucherWalletError(null)
+    setVoucherWalletScopes(null)
+
+    try {
+      // Step 1: Check scopes using authorization query
+      setVoucherWalletValidating(true)
+      const scopeResponse = await fetch(getApiUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-KEY": voucherWalletApiKey.trim(),
+        },
+        body: JSON.stringify({
+          query: "{ authorization { scopes } }",
+        }),
+      })
+
+      if (!scopeResponse.ok) {
+        throw new Error("Invalid API key")
+      }
+
+      const scopeData = await scopeResponse.json()
+      if (scopeData.errors) {
+        throw new Error(scopeData.errors[0]?.message || "Failed to check API key scopes")
+      }
+
+      const scopes: string[] = scopeData.data?.authorization?.scopes || []
+      setVoucherWalletScopes(scopes)
+
+      // Step 2: Verify WRITE scope is present
+      if (!scopes.includes("WRITE")) {
+        setVoucherWalletError(
+          `This API key does not have WRITE scope. Found scopes: ${scopes.join(", ") || "none"}. The voucher feature requires WRITE permission.`,
+        )
+        setVoucherWalletLoading(false)
+        setVoucherWalletValidating(false)
+        return
+      }
+
+      // Step 3: Get user info and wallet ID
+      const userResponse = await fetch(getApiUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-KEY": voucherWalletApiKey.trim(),
+        },
+        body: JSON.stringify({
+          query:
+            "{ me { id username defaultAccount { displayCurrency wallets { id walletCurrency } } } }",
+        }),
+      })
+
+      if (!userResponse.ok) {
+        throw new Error("Failed to validate API key")
+      }
+
+      const userData = await userResponse.json()
+      if (userData.errors || !userData.data?.me?.id) {
+        throw new Error("Invalid API key")
+      }
+
+      // Get BTC wallet ID
+      const wallets: Array<{ id: string; walletCurrency: string }> =
+        userData.data.me.defaultAccount?.wallets || []
+      const btcWallet = wallets.find((w) => w.walletCurrency === "BTC")
+
+      if (!btcWallet) {
+        throw new Error(
+          "No BTC wallet found for this account. The voucher feature requires a BTC wallet.",
+        )
+      }
+
+      // Save voucher wallet
+      const walletData: VoucherWallet = {
+        id: btcWallet.id,
+        apiKey: voucherWalletApiKey.trim(),
+        walletId: btcWallet.id,
+        label: voucherWalletLabel.trim() || "Sending Wallet",
+        username: userData.data.me.username,
+        userId: userData.data.me.id,
+        displayCurrency: userData.data.me.defaultAccount?.displayCurrency || "BTC",
+        scopes: scopes,
+        createdAt: Date.now(),
+      }
+
+      if (typeof window !== "undefined" && publicKey) {
+        const storageKey = getVoucherWalletKey(publicKey)
+        if (storageKey) {
+          localStorage.setItem(storageKey, JSON.stringify(walletData))
+        }
+      }
+      setVoucherWallet(walletData)
+
+      // Sync to server for cross-device access
+      syncVoucherWalletToServer(walletData)
+
+      // Reset form
+      setVoucherWalletApiKey("")
+      setVoucherWalletLabel("")
+      setVoucherWalletScopes(null)
+    } catch (err: unknown) {
+      setVoucherWalletError((err as Error).message)
+    } finally {
+      setVoucherWalletLoading(false)
+      setVoucherWalletValidating(false)
+    }
+  }
+
+  const { isBlinkClassic } = useTheme()
+
+  if (isBlinkClassic) {
+    const fieldBox =
+      "h-[50px] bg-bk-surface rounded-lg border border-bk-neutral flex items-center px-[14px] focus-within:border-bk-accent"
+    const fieldInput =
+      "flex-1 min-w-0 h-full bg-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:outline-none"
+    const scopeTone = (scope: string) =>
+      scope === "WRITE"
+        ? "border-bk-success text-bk-success"
+        : "border-bk-muted text-bk-muted"
+    const isEditing = editingWalletLabel?.type === "sending"
+
+    const body = (
+      <div className="max-w-md mx-auto w-full flex flex-col gap-4 pt-2 pb-6">
+        <InfoBox icon={<InfoIcon size={20} />}>
+          <p className="text-bk-p3 font-bold text-bk-text">Sending Wallet Requirements</p>
+          <p className="mt-1">
+            This wallet is used for sending operations like Vouchers and Batch Payments.
+            It requires a Blink API key with <strong>WRITE</strong> scope.
+          </p>
+        </InfoBox>
+
+        {voucherWallet && (
+          <Card>
+            <Row
+              icon={
+                <span className="w-10 h-10 rounded-full bg-bk-accent flex items-center justify-center text-black">
+                  <WalletIcon size={20} />
+                </span>
+              }
+              title={
+                <span className="font-bold">
+                  {voucherWallet.label || "Sending Wallet"}
+                </span>
+              }
+              subtitle={`@${String(voucherWallet.username ?? "")}`}
+              trailing={
+                <button
+                  type="button"
+                  onClick={fetchVoucherWalletBalance}
+                  disabled={voucherWalletBalanceLoading}
+                  className="shrink-0 p-2 -mr-2 rounded-full text-bk-accent active:bg-bk-pressed disabled:opacity-40"
+                  title="Refresh balance"
+                >
+                  <ArrowsCounterClockwiseIcon
+                    size={20}
+                    className={voucherWalletBalanceLoading ? "animate-spin" : ""}
+                  />
+                </button>
+              }
+            />
+            <Row
+              title="BTC Wallet"
+              value={
+                voucherWalletBalanceLoading
+                  ? "Loading..."
+                  : voucherWalletBalance !== null
+                    ? `${formatNumber(voucherWalletBalance, numberFormat, 0)} sats`
+                    : "--"
+              }
+            />
+            <Row
+              title="USD Wallet"
+              value={
+                voucherWalletBalanceLoading
+                  ? "Loading..."
+                  : voucherWalletUsdBalance !== null
+                    ? `$${(voucherWalletUsdBalance / 100).toFixed(2)} USD`
+                    : "--"
+              }
+            />
+            {typeof voucherWallet.walletId === "string" && voucherWallet.walletId && (
+              <Row title="Wallet" value={String(voucherWallet.walletId)} />
+            )}
+            {(voucherWallet.scopes as string[] | undefined)?.length ? (
+              <div className="flex flex-wrap gap-1.5 py-[14px]">
+                {(voucherWallet.scopes as string[]).map((scope: string) => (
+                  <span
+                    key={scope}
+                    className={`inline-flex items-center px-2 py-[1px] rounded-full border text-bk-p4 font-bold ${scopeTone(scope)}`}
+                  >
+                    {scope}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </Card>
+        )}
+
+        {voucherWallet && !isEditing && (
+          <Card>
+            <Row title="Edit" chevron onClick={handleStartEditLabel} />
+            <Row
+              title="Delete"
+              titleClassName="text-bk-error"
+              onClick={handleDeleteWallet}
+            />
+          </Card>
+        )}
+
+        {voucherWallet && isEditing && (
+          <div>
+            <SectionLabel>Edit Wallet Label</SectionLabel>
+            <div className={fieldBox}>
+              <input
+                type="text"
+                value={editedWalletLabel}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setEditedWalletLabel(e.target.value)
+                }
+                placeholder="Enter wallet label"
+                className={fieldInput}
+              />
+            </div>
+          </div>
+        )}
+
+        {!voucherWallet && (
+          <div className="flex flex-col gap-4">
+            <SectionLabel className="!mb-0 text-bk-text font-bold">
+              Connect Blink API Key
+            </SectionLabel>
+            <div>
+              <label className="block text-bk-p3 text-bk-text mb-2">
+                Label (optional)
+              </label>
+              <div className={fieldBox}>
+                <input
+                  type="text"
+                  value={voucherWalletLabel}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    setVoucherWalletLabel(e.target.value)
+                  }
+                  placeholder="My Sending Wallet"
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  className={fieldInput}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-bk-p3 text-bk-text mb-2">
+                Blink API Key <span className="text-bk-error">*</span>
+              </label>
+              <div className={fieldBox}>
+                <input
+                  type="password"
+                  value={voucherWalletApiKey}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                    setVoucherWalletApiKey(e.target.value)
+                    setVoucherWalletError(null)
+                    setVoucherWalletScopes(null)
+                  }}
+                  placeholder={isStaging() ? "galoy_staging_..." : "blink_..."}
+                  required
+                  autoComplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  className={fieldInput}
+                />
+              </div>
+              <p className="mt-2 text-bk-p4 text-bk-muted">
+                Get from{" "}
+                <a
+                  href="https://dashboard.blink.sv"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-bk-accent font-bold"
+                >
+                  dashboard.blink.sv
+                </a>
+                . Must have <span className="font-bold">WRITE</span> scope.
+              </p>
+            </div>
+
+            {voucherWalletScopes && (
+              <InfoBox
+                icon={
+                  voucherWalletScopes.includes("WRITE") ? (
+                    <CheckCircleIcon size={20} className="text-bk-success" />
+                  ) : (
+                    <CloseIcon size={20} className="text-bk-error" />
+                  )
+                }
+              >
+                <p
+                  className={`text-bk-p3 font-bold ${voucherWalletScopes.includes("WRITE") ? "text-bk-success" : "text-bk-error"}`}
+                >
+                  {voucherWalletScopes.includes("WRITE")
+                    ? "WRITE scope found"
+                    : "Missing WRITE scope"}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {voucherWalletScopes.map((scope) => (
+                    <span
+                      key={scope}
+                      className={`inline-flex items-center px-2 py-[1px] rounded-full border text-bk-p4 font-bold ${scopeTone(scope)}`}
+                    >
+                      {scope}
+                    </span>
+                  ))}
+                </div>
+              </InfoBox>
+            )}
+
+            {voucherWalletError && (
+              <div className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error">
+                {voucherWalletError}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="text-bk-p4 text-bk-muted">
+          <p className="font-bold mb-1">About Sending Wallet:</p>
+          <ul className="list-disc list-inside space-y-0.5">
+            <li>Used for Vouchers and Batch Payments</li>
+            <li>Separate from your main receiving wallet</li>
+            <li>Requires API key with WRITE permission</li>
+          </ul>
+        </div>
+      </div>
+    )
+
+    const footerClass =
+      "shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] max-w-md mx-auto w-full flex flex-col gap-1"
+
+    return (
+      <div className="fixed inset-0 z-50 bg-bk-bg flex flex-col h-[100dvh]">
+        <ScreenHeader
+          onBack={handleBack}
+          title={
+            <span className="inline-flex items-center gap-2">
+              Sending Wallet
+              <span className="px-2 py-[1px] rounded-full bg-bk-accent text-black text-bk-p4 font-bold">
+                Beta
+              </span>
+            </span>
+          }
+        />
+        {!voucherWallet ? (
+          <form onSubmit={handleAddWallet} className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 overflow-y-auto px-5">{body}</div>
+            <div className={footerClass}>
+              <PrimaryButton
+                type="submit"
+                disabled={voucherWalletLoading || !voucherWalletApiKey.trim()}
+              >
+                {voucherWalletLoading
+                  ? voucherWalletValidating
+                    ? "Checking scopes..."
+                    : "Adding..."
+                  : "Add Sending Wallet"}
+              </PrimaryButton>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="flex-1 min-h-0 overflow-y-auto px-5">{body}</div>
+            {isEditing && (
+              <div className={footerClass}>
+                <PrimaryButton onClick={handleSaveLabel}>Save</PrimaryButton>
+                <SecondaryButton onClick={handleCancelEditLabel}>Cancel</SecondaryButton>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div
@@ -85,13 +545,7 @@ export default function VoucherWalletOverlay({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center h-16">
               <button
-                onClick={() => {
-                  setShowVoucherWalletSettings(false)
-                  setVoucherWalletApiKey("")
-                  setVoucherWalletLabel("")
-                  setVoucherWalletError(null)
-                  setVoucherWalletScopes(null)
-                }}
+                onClick={handleBack}
                 className="flex items-center text-gray-700 dark:text-white hover:text-blink-accent dark:hover:text-blink-accent"
               >
                 <span className="text-2xl mr-2">&#8249;</span>
@@ -278,10 +732,7 @@ export default function VoucherWalletOverlay({
                   className={`flex gap-2 mt-3 pt-3 border-t ${darkMode ? "border-purple-700/50" : "border-purple-200"}`}
                 >
                   <button
-                    onClick={() => {
-                      setEditingWalletLabel({ type: "sending" })
-                      setEditedWalletLabel(voucherWallet.label || "")
-                    }}
+                    onClick={handleStartEditLabel}
                     className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                       darkMode
                         ? "text-gray-400 hover:text-purple-400 border border-purple-700/50"
@@ -291,19 +742,7 @@ export default function VoucherWalletOverlay({
                     Edit
                   </button>
                   <button
-                    onClick={() => {
-                      if (confirm("Delete this sending wallet?")) {
-                        if (typeof window !== "undefined" && publicKey) {
-                          const storageKey = getVoucherWalletKey(publicKey)
-                          if (storageKey) {
-                            localStorage.removeItem(storageKey)
-                          }
-                        }
-                        setVoucherWallet(null)
-                        // Sync deletion to server
-                        syncVoucherWalletToServer(null)
-                      }
-                    }}
+                    onClick={handleDeleteWallet}
                     className={`flex-1 py-2 text-sm rounded-lg text-red-500 hover:text-red-700 border transition-colors ${
                       darkMode ? "border-purple-700/50" : "border-purple-300"
                     }`}
@@ -339,35 +778,13 @@ export default function VoucherWalletOverlay({
                 />
                 <div className="flex gap-2 mt-3">
                   <button
-                    onClick={() => {
-                      // Update the label in voucherWallet
-                      const updatedWallet: VoucherWallet = {
-                        ...voucherWallet!,
-                        label: editedWalletLabel.trim() || "Sending Wallet",
-                      }
-                      setVoucherWallet(updatedWallet)
-                      // Save to localStorage
-                      if (typeof window !== "undefined" && publicKey) {
-                        const storageKey = getVoucherWalletKey(publicKey)
-                        if (storageKey) {
-                          localStorage.setItem(storageKey, JSON.stringify(updatedWallet))
-                        }
-                      }
-                      // Sync to server
-                      syncVoucherWalletToServer(updatedWallet)
-                      // Close the edit form
-                      setEditingWalletLabel(null)
-                      setEditedWalletLabel("")
-                    }}
+                    onClick={handleSaveLabel}
                     className="flex-1 py-2 text-sm rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition-colors"
                   >
                     Save
                   </button>
                   <button
-                    onClick={() => {
-                      setEditingWalletLabel(null)
-                      setEditedWalletLabel("")
-                    }}
+                    onClick={handleCancelEditLabel}
                     className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                       darkMode
                         ? "bg-gray-700 text-gray-300 hover:bg-gray-600"
@@ -390,128 +807,7 @@ export default function VoucherWalletOverlay({
                 >
                   Connect Blink API Key
                 </h3>
-                <form
-                  onSubmit={async (e: React.FormEvent<HTMLFormElement>) => {
-                    e.preventDefault()
-                    if (!voucherWalletApiKey.trim()) {
-                      setVoucherWalletError("Please enter an API key")
-                      return
-                    }
-
-                    setVoucherWalletLoading(true)
-                    setVoucherWalletError(null)
-                    setVoucherWalletScopes(null)
-
-                    try {
-                      // Step 1: Check scopes using authorization query
-                      setVoucherWalletValidating(true)
-                      const scopeResponse = await fetch(getApiUrl(), {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                          "X-API-KEY": voucherWalletApiKey.trim(),
-                        },
-                        body: JSON.stringify({
-                          query: "{ authorization { scopes } }",
-                        }),
-                      })
-
-                      if (!scopeResponse.ok) {
-                        throw new Error("Invalid API key")
-                      }
-
-                      const scopeData = await scopeResponse.json()
-                      if (scopeData.errors) {
-                        throw new Error(
-                          scopeData.errors[0]?.message ||
-                            "Failed to check API key scopes",
-                        )
-                      }
-
-                      const scopes: string[] = scopeData.data?.authorization?.scopes || []
-                      setVoucherWalletScopes(scopes)
-
-                      // Step 2: Verify WRITE scope is present
-                      if (!scopes.includes("WRITE")) {
-                        setVoucherWalletError(
-                          `This API key does not have WRITE scope. Found scopes: ${scopes.join(", ") || "none"}. The voucher feature requires WRITE permission.`,
-                        )
-                        setVoucherWalletLoading(false)
-                        setVoucherWalletValidating(false)
-                        return
-                      }
-
-                      // Step 3: Get user info and wallet ID
-                      const userResponse = await fetch(getApiUrl(), {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                          "X-API-KEY": voucherWalletApiKey.trim(),
-                        },
-                        body: JSON.stringify({
-                          query:
-                            "{ me { id username defaultAccount { displayCurrency wallets { id walletCurrency } } } }",
-                        }),
-                      })
-
-                      if (!userResponse.ok) {
-                        throw new Error("Failed to validate API key")
-                      }
-
-                      const userData = await userResponse.json()
-                      if (userData.errors || !userData.data?.me?.id) {
-                        throw new Error("Invalid API key")
-                      }
-
-                      // Get BTC wallet ID
-                      const wallets: Array<{ id: string; walletCurrency: string }> =
-                        userData.data.me.defaultAccount?.wallets || []
-                      const btcWallet = wallets.find((w) => w.walletCurrency === "BTC")
-
-                      if (!btcWallet) {
-                        throw new Error(
-                          "No BTC wallet found for this account. The voucher feature requires a BTC wallet.",
-                        )
-                      }
-
-                      // Save voucher wallet
-                      const walletData: VoucherWallet = {
-                        id: btcWallet.id,
-                        apiKey: voucherWalletApiKey.trim(),
-                        walletId: btcWallet.id,
-                        label: voucherWalletLabel.trim() || "Sending Wallet",
-                        username: userData.data.me.username,
-                        userId: userData.data.me.id,
-                        displayCurrency:
-                          userData.data.me.defaultAccount?.displayCurrency || "BTC",
-                        scopes: scopes,
-                        createdAt: Date.now(),
-                      }
-
-                      if (typeof window !== "undefined" && publicKey) {
-                        const storageKey = getVoucherWalletKey(publicKey)
-                        if (storageKey) {
-                          localStorage.setItem(storageKey, JSON.stringify(walletData))
-                        }
-                      }
-                      setVoucherWallet(walletData)
-
-                      // Sync to server for cross-device access
-                      syncVoucherWalletToServer(walletData)
-
-                      // Reset form
-                      setVoucherWalletApiKey("")
-                      setVoucherWalletLabel("")
-                      setVoucherWalletScopes(null)
-                    } catch (err: unknown) {
-                      setVoucherWalletError((err as Error).message)
-                    } finally {
-                      setVoucherWalletLoading(false)
-                      setVoucherWalletValidating(false)
-                    }
-                  }}
-                  className="space-y-3"
-                >
+                <form onSubmit={handleAddWallet} className="space-y-3">
                   <div>
                     <label
                       className={`block text-sm mb-1 ${darkMode ? "text-gray-300" : "text-gray-700"}`}

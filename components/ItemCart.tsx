@@ -23,6 +23,9 @@ import {
   BitcoinFormatPreference,
 } from "../lib/number-format"
 
+import { Card, Chip, PrimaryButton, SecondaryButton } from "./ui/AppStyle"
+import { CloseIcon, CoffeeIcon, MinusIcon, PlusIcon, SearchIcon } from "./ui/icons"
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -966,7 +969,7 @@ const ItemCart = forwardRef<ItemCartHandle, ItemCartProps>(
 
     return (
       <div
-        className="h-full flex flex-col bg-white dark:bg-black relative overflow-hidden"
+        className={`h-full flex flex-col relative overflow-hidden ${isBlinkClassic ? "bg-bk-bg" : "bg-white dark:bg-black"}`}
         style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
       >
         {/* Amount Display - Compact */}
@@ -974,21 +977,46 @@ const ItemCart = forwardRef<ItemCartHandle, ItemCartProps>(
           <div className="text-center">
             <div className="text-center">
               <div
-                className={`font-inter-tight font-semibold text-gray-800 dark:text-gray-100 min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${getDynamicFontSize(formatDisplayAmount(total, displayCurrency))}`}
+                className={`font-inter-tight ${isBlinkClassic ? "font-bold text-bk-text" : "font-semibold text-gray-800 dark:text-gray-100"} min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${
+                  isBlinkClassic &&
+                  getDynamicFontSize(
+                    formatDisplayAmount(total, displayCurrency),
+                  ).includes("text-6xl")
+                    ? "text-[52px]"
+                    : getDynamicFontSize(formatDisplayAmount(total, displayCurrency))
+                }`}
                 style={{ wordBreak: "keep-all", overflowWrap: "normal" }}
               >
                 {total > 0
-                  ? renderStyledAmount(total, displayCurrency, "text-blink-accent")
+                  ? renderStyledAmount(
+                      total,
+                      displayCurrency,
+                      isBlinkClassic ? "text-bk-text" : "text-blink-accent",
+                    )
                   : renderStyledAmount(0, displayCurrency)}
               </div>
               {/* Sats equivalent for fiat currencies */}
               {!isBitcoinCurrency(displayCurrency) && (
-                <div className="text-sm text-gray-500 dark:text-gray-400 -mt-1">
-                  ({getSatsEquivalent(total)} sats)
+                <div
+                  className={
+                    isBlinkClassic
+                      ? "text-bk-p1 text-bk-muted"
+                      : "text-sm text-gray-500 dark:text-gray-400 -mt-1"
+                  }
+                >
+                  {isBlinkClassic
+                    ? `${getSatsEquivalent(total)} sats`
+                    : `(${getSatsEquivalent(total)} sats)`}
                 </div>
               )}
             </div>
-            <div className="text-sm text-gray-600 dark:text-gray-400">
+            <div
+              className={
+                isBlinkClassic
+                  ? "text-bk-p2 text-bk-text mt-3"
+                  : "text-sm text-gray-600 dark:text-gray-400"
+              }
+            >
               <div className="mb-1 min-h-[20px] max-w-full overflow-x-auto px-2">
                 {selectedItems.length > 0 && (
                   <div className="whitespace-nowrap">
@@ -1179,6 +1207,244 @@ const ItemCart = forwardRef<ItemCartHandle, ItemCartProps>(
                 >
                   Delete
                 </button>
+              </div>
+            </div>
+          ) : isBlinkClassic ? (
+            /* App-style items list (Blink themes). Same handlers and keyboard
+               navigation indices as the list below; only the styling differs. */
+            <div className="flex-1 flex flex-col min-h-0">
+              {/* Search field + Add item chip */}
+              <div className="flex-shrink-0 max-w-md mx-auto w-full mb-3 pt-1 flex items-center gap-[10px]">
+                {isSearching ? (
+                  <div className="flex-1 h-12 bg-bk-surface rounded-lg flex items-center border border-bk-accent">
+                    <SearchIcon size={20} className="mx-3 text-bk-text shrink-0" />
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setSearchQuery(e.target.value)
+                      }
+                      onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault()
+                          handleSearchClose()
+                          setKeyboardNavIndex(0) // Select Search button
+                        } else if (e.key === "Enter") {
+                          e.preventDefault()
+                          if (filteredItems.length > 0) {
+                            setIsSearching(false)
+                            setKeyboardNavIndex(2) // First item
+                          }
+                        }
+                      }}
+                      placeholder="Search items..."
+                      className="flex-1 min-w-0 h-full bg-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:outline-none"
+                      autoFocus
+                    />
+                    <button
+                      onClick={handleSearchClose}
+                      aria-label="Close search"
+                      className="w-11 h-full flex items-center justify-center text-bk-muted"
+                    >
+                      <CloseIcon size={20} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleSearchClick}
+                    className={`flex-1 h-12 bg-bk-surface rounded-lg flex items-center gap-2 px-3 text-bk-p2 text-bk-muted text-left ${keyboardNavIndex === 0 ? "ring-2 ring-bk-accent" : ""}`}
+                  >
+                    <SearchIcon size={20} className="text-bk-text shrink-0" />
+                    Search
+                  </button>
+                )}
+                <Chip
+                  onClick={() => setShowAddForm(true)}
+                  className={
+                    keyboardNavIndex === 1
+                      ? "ring-2 ring-bk-accent ring-offset-2 ring-offset-bk-bg"
+                      : ""
+                  }
+                >
+                  Add item
+                </Chip>
+              </div>
+
+              {/* Scrollable items card */}
+              <div className="flex-1 overflow-y-auto min-h-0">
+                <div className="max-w-md mx-auto pb-2">
+                  {filteredItems.length > 0 && (
+                    <Card>
+                      {filteredItems.map((item: CartItem, itemIndex: number) => {
+                        const quantity = getSelectedQuantity(item.id)
+                        const navIndex = 2 + itemIndex
+                        const isKeyboardSelected = keyboardNavIndex === navIndex
+                        const selected = quantity > 0
+                        return (
+                          <div
+                            key={item.id}
+                            ref={(el: HTMLDivElement | null) => {
+                              itemRefs.current[itemIndex] = el
+                            }}
+                            className={`flex items-center gap-2 min-h-[64px] ${isKeyboardSelected ? "ring-2 ring-bk-accent rounded-lg" : ""}`}
+                          >
+                            <button
+                              onClick={() => handleItemClick(item)}
+                              className="flex-1 min-w-0 flex items-center gap-3 py-3 text-left"
+                            >
+                              <CoffeeIcon
+                                size={20}
+                                className={`shrink-0 ${selected ? "text-bk-accent" : "text-bk-text"}`}
+                              />
+                              <span className="min-w-0">
+                                <span
+                                  className={`block text-bk-p2 text-bk-text truncate ${selected ? "font-bold" : ""}`}
+                                >
+                                  {item.name}
+                                </span>
+                                <span className="block text-bk-p4 text-bk-muted">
+                                  {formatDisplayAmount(item.price, displayCurrency)}
+                                </span>
+                              </span>
+                            </button>
+
+                            {/* Edit and delete (kept from the existing cart) */}
+                            <button
+                              onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+                                e.stopPropagation()
+                                setEditingItem({ ...item })
+                              }}
+                              className="w-8 h-8 flex items-center justify-center text-bk-muted rounded-full active:bg-bk-pressed"
+                              title="Edit item"
+                            >
+                              <svg
+                                className="w-4 h-4"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2"
+                                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                />
+                              </svg>
+                            </button>
+                            <button
+                              onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+                                e.stopPropagation()
+                                setConfirmDelete(item)
+                              }}
+                              className="w-8 h-8 flex items-center justify-center text-bk-muted rounded-full active:bg-bk-pressed"
+                              title="Delete item"
+                            >
+                              <svg
+                                className="w-4 h-4"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2"
+                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                />
+                              </svg>
+                            </button>
+
+                            {/* Quantity control */}
+                            <div className="flex items-center gap-2 shrink-0">
+                              {selected && (
+                                <>
+                                  <button
+                                    onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+                                      e.stopPropagation()
+                                      handleRemoveFromSelection(item.id)
+                                    }}
+                                    className="w-7 h-7 rounded-full bg-bk-neutral text-bk-accent flex items-center justify-center"
+                                    title="Click to remove one"
+                                  >
+                                    <MinusIcon size={14} />
+                                  </button>
+                                  <span className="min-w-[16px] text-center text-bk-p2 font-bold text-bk-text">
+                                    {quantity}
+                                  </span>
+                                </>
+                              )}
+                              <button
+                                onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+                                  e.stopPropagation()
+                                  handleItemClick(item)
+                                }}
+                                aria-label={`Add ${item.name}`}
+                                className={`w-7 h-7 rounded-full flex items-center justify-center ${selected ? "bg-bk-accent text-black" : "bg-bk-neutral text-bk-accent"}`}
+                              >
+                                <PlusIcon size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </Card>
+                  )}
+
+                  {cartItems.length === 0 && (
+                    <div className="text-center text-bk-muted mt-8">
+                      <p className="mb-2 text-bk-p2">No items yet</p>
+                      <p className="text-bk-p3">
+                        Tap &quot;Add item&quot; to create your first item
+                      </p>
+                    </div>
+                  )}
+
+                  {cartItems.length > 0 && filteredItems.length === 0 && searchQuery && (
+                    <div className="text-center text-bk-muted mt-8">
+                      <p className="mb-2 text-bk-p2">No items found</p>
+                      <p className="text-bk-p3">
+                        No items starting with &quot;{searchQuery}&quot;
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Footer: Clear (secondary) + OK (primary) */}
+              <div
+                className="flex-shrink-0 pt-3 pb-2 max-w-md mx-auto w-full"
+                style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}
+              >
+                {(() => {
+                  const clearIndex = 2 + filteredItems.length
+                  const okIndex = 2 + filteredItems.length + 1
+                  return (
+                    <div className="grid grid-cols-2 gap-3 w-full">
+                      <SecondaryButton
+                        onClick={handleClear}
+                        disabled={selectedItems.length === 0}
+                        aria-label="C"
+                        className={
+                          keyboardNavIndex === clearIndex ? "ring-2 ring-bk-accent" : ""
+                        }
+                      >
+                        Clear
+                      </SecondaryButton>
+                      <PrimaryButton
+                        onClick={handleCheckout}
+                        disabled={total <= 0}
+                        className={
+                          keyboardNavIndex === okIndex
+                            ? "ring-2 ring-bk-accent ring-offset-2 ring-offset-bk-bg"
+                            : ""
+                        }
+                      >
+                        OK
+                      </PrimaryButton>
+                    </div>
+                  )
+                })()}
               </div>
             </div>
           ) : (

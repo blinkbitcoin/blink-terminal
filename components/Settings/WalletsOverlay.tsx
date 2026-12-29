@@ -12,6 +12,26 @@ import type { LocalNWCConnection, NWCOperationResult } from "../../lib/hooks/use
 import type { LocalBlinkAccount } from "../../lib/hooks/useProfile"
 import { isNpubCashAddress, probeNpubCashAddress } from "../../lib/lnurl"
 import NWCClient from "../../lib/nwc/NWCClient"
+import {
+  Card,
+  Chip,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  SecondaryButton,
+  StatusPill,
+} from "../ui/AppStyle"
+import {
+  CaretRightIcon,
+  CheckCircleIcon,
+  CoinsIcon,
+  KeyIcon,
+  LightningIcon,
+  LinkIconIcon,
+  PlusIcon,
+  WalletIcon,
+} from "../ui/icons"
 
 interface WalletsOverlayProps {
   // State values
@@ -185,6 +205,1005 @@ export default function WalletsOverlay({
   updateBlinkAccount,
   updateNWCConnection,
 }: WalletsOverlayProps) {
+  const handleBack = () => {
+    setShowAccountSettings(false)
+    setShowAddAccountForm(false)
+    setNewAccountApiKey("")
+    setNewAccountLabel("")
+    setNewAccountNwcUri("")
+    setNewAccountLnAddress("")
+    setNewAccountType(null)
+    setAddAccountError(null)
+    setNwcValidated(null)
+    setLnAddressValidated(null)
+    setConfirmDeleteWallet(null)
+  }
+
+  const handleCancelTypeChooser = () => {
+    setShowAddAccountForm(false)
+    setNewAccountLabel("")
+    setAddAccountError(null)
+  }
+
+  const handleBackFromBlinkApi = () => {
+    setNewAccountType(null)
+    setAddAccountError(null)
+  }
+
+  const handleSubmitBlinkApi = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!newAccountApiKey.trim()) {
+      setAddAccountError("Enter an API key")
+      return
+    }
+    setAddAccountLoading(true)
+    setAddAccountError(null)
+    try {
+      const response = await fetch(getApiUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-KEY": newAccountApiKey.trim(),
+        },
+        body: JSON.stringify({
+          query: "query { me { id username defaultAccount { displayCurrency } } }",
+        }),
+      })
+      if (!response.ok) throw new Error("Invalid API key")
+      const data = await response.json()
+      if (data.errors || !data.data?.me?.id) throw new Error("Invalid API key")
+      const result = await addBlinkAccount({
+        label: newAccountLabel.trim() || "Blink Wallet",
+        apiKey: newAccountApiKey.trim(),
+        username: data.data.me.username,
+        defaultCurrency: data.data.me.defaultAccount?.displayCurrency || "BTC",
+      })
+      if (!result.success) throw new Error(result.error || "Failed to add wallet")
+      if (authMode === "nostr") {
+        await storeBlinkAccountOnServer(
+          newAccountApiKey.trim(),
+          data.data.me.defaultAccount?.displayCurrency || "BTC",
+          newAccountLabel || data.data.me.username,
+        )
+      }
+      // Reset form
+      setNewAccountApiKey("")
+      setNewAccountLabel("")
+      setNewAccountType(null)
+      setShowAddAccountForm(false)
+    } catch (err: unknown) {
+      setAddAccountError((err as Error).message)
+    } finally {
+      setAddAccountLoading(false)
+    }
+  }
+
+  const handleCancelBlinkApi = () => {
+    setShowAddAccountForm(false)
+    setNewAccountApiKey("")
+    setNewAccountLabel("")
+    setNewAccountType(null)
+    setAddAccountError(null)
+  }
+
+  const handleBackFromLnAddress = () => {
+    setNewAccountType(null)
+    setAddAccountError(null)
+    setLnAddressValidated(null)
+    setNewAccountLnAddress("")
+  }
+
+  const handleSubmitLnAddress = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!lnAddressValidated) {
+      // Validate first
+      if (!newAccountLnAddress.trim()) {
+        setAddAccountError("Enter a username or lightning address")
+        return
+      }
+      setLnAddressValidating(true)
+      setAddAccountError(null)
+      try {
+        const response = await fetch("/api/blink/validate-ln-address", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lnAddress: newAccountLnAddress.trim() }),
+        })
+        const data = await response.json()
+        if (!response.ok) {
+          setAddAccountError(data.error || "Failed to validate")
+          setLnAddressValidating(false)
+          return
+        }
+        setLnAddressValidated(data)
+      } catch (err: unknown) {
+        setAddAccountError((err as Error).message || "Validation failed")
+      } finally {
+        setLnAddressValidating(false)
+      }
+      return
+    }
+    // Add the wallet
+    setAddAccountLoading(true)
+    setAddAccountError(null)
+    try {
+      const result = await addBlinkLnAddressWallet({
+        label:
+          newAccountLabel.trim() ||
+          `${lnAddressValidated.username}@${getLnAddressDomain()}`,
+        username: lnAddressValidated.username,
+        walletId: lnAddressValidated.walletId,
+        walletCurrency: lnAddressValidated.walletCurrency,
+        lightningAddress: lnAddressValidated.lightningAddress,
+      })
+      if (!result.success) throw new Error(result.error || "Failed to add wallet")
+      // Reset form
+      setNewAccountLnAddress("")
+      setNewAccountLabel("")
+      setNewAccountType(null)
+      setShowAddAccountForm(false)
+      setLnAddressValidated(null)
+    } catch (err: unknown) {
+      setAddAccountError((err as Error).message)
+    } finally {
+      setAddAccountLoading(false)
+    }
+  }
+
+  const handleCancelLnAddress = () => {
+    setShowAddAccountForm(false)
+    setNewAccountLnAddress("")
+    setNewAccountLabel("")
+    setNewAccountType(null)
+    setAddAccountError(null)
+    setLnAddressValidated(null)
+  }
+
+  const handleBackFromNwc = () => {
+    setNewAccountType(null)
+    setAddAccountError(null)
+    setNwcValidated(null)
+    setNewAccountNwcUri("")
+  }
+
+  const handleSubmitNwc = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!nwcValidated) {
+      // Validate first
+      if (!newAccountNwcUri.trim()) {
+        setAddAccountError("Enter a connection string")
+        return
+      }
+      setNwcValidating(true)
+      setAddAccountError(null)
+      try {
+        const validation = await NWCClient.validate(newAccountNwcUri.trim())
+        if (!validation.valid) {
+          setAddAccountError(validation.error || "Invalid connection string")
+          setNwcValidating(false)
+          return
+        }
+        const tempClient = new NWCClient(newAccountNwcUri.trim())
+        setNwcValidated({
+          walletPubkey: tempClient.getWalletPubkey(),
+          relays: tempClient.getRelays(),
+          capabilities: validation.info?.methods || [],
+        })
+        tempClient.close()
+      } catch (err: unknown) {
+        setAddAccountError((err as Error).message || "Invalid connection string")
+      } finally {
+        setNwcValidating(false)
+      }
+      return
+    }
+    // Add the wallet
+    setAddAccountLoading(true)
+    setAddAccountError(null)
+    try {
+      const result = await addNWCConnection(
+        newAccountNwcUri.trim(),
+        newAccountLabel.trim() || "NWC Wallet",
+      )
+      if (!result.success) throw new Error(result.error || "Failed to add wallet")
+      // Reset form
+      setNewAccountNwcUri("")
+      setNewAccountLabel("")
+      setNewAccountType(null)
+      setNwcValidated(null)
+      setShowAddAccountForm(false)
+    } catch (err: unknown) {
+      setAddAccountError((err as Error).message)
+    } finally {
+      setAddAccountLoading(false)
+    }
+  }
+
+  const handleCancelNwc = () => {
+    setShowAddAccountForm(false)
+    setNewAccountNwcUri("")
+    setNewAccountLabel("")
+    setNewAccountType(null)
+    setNwcValidated(null)
+    setAddAccountError(null)
+  }
+
+  const handleBackFromNpubCash = () => {
+    setNewAccountType(null)
+    setAddAccountError(null)
+    setNpubCashValidated(null)
+    setNewNpubCashAddress("")
+  }
+
+  const handleSubmitNpubCash = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!npubCashValidated) {
+      // Validate first
+      if (!newNpubCashAddress.trim()) {
+        setAddAccountError("Enter an npub.cash address")
+        return
+      }
+      if (!isNpubCashAddress(newNpubCashAddress.trim())) {
+        setAddAccountError(
+          "Invalid npub.cash address format. Must be npub1...@npub.cash or username@npub.cash",
+        )
+        return
+      }
+      setNpubCashValidating(true)
+      setAddAccountError(null)
+      try {
+        const probeResult = await probeNpubCashAddress(newNpubCashAddress.trim())
+        if (probeResult.valid) {
+          setNpubCashValidated({
+            lightningAddress: newNpubCashAddress.trim(),
+            minSendable: probeResult.minSats ?? 0,
+            maxSendable: probeResult.maxSats ?? 0,
+          })
+        } else {
+          setAddAccountError(probeResult.error || "Could not validate npub.cash address")
+        }
+      } catch (err: unknown) {
+        setAddAccountError((err as Error).message || "Validation failed")
+      } finally {
+        setNpubCashValidating(false)
+      }
+      return
+    }
+    // Add the wallet
+    setAddAccountLoading(true)
+    setAddAccountError(null)
+    try {
+      const result = await addNpubCashWallet({
+        label: newAccountLabel.trim() || npubCashValidated.lightningAddress,
+        lightningAddress: npubCashValidated.lightningAddress,
+      })
+      if (!result.success) throw new Error(result.error || "Failed to add wallet")
+      // Reset form
+      setNewNpubCashAddress("")
+      setNewAccountLabel("")
+      setNewAccountType(null)
+      setShowAddAccountForm(false)
+      setNpubCashValidated(null)
+    } catch (err: unknown) {
+      setAddAccountError((err as Error).message)
+    } finally {
+      setAddAccountLoading(false)
+    }
+  }
+
+  const handleCancelNpubCash = () => {
+    setShowAddAccountForm(false)
+    setNewNpubCashAddress("")
+    setNewAccountLabel("")
+    setNewAccountType(null)
+    setNpubCashValidated(null)
+    setAddAccountError(null)
+  }
+
+  const handleUseBlinkAccount = async (account: LocalBlinkAccount) => {
+    // Deactivate any active NWC first
+    if (activeNWC) {
+      await setActiveNWC(null)
+    }
+    setActiveBlinkAccount(account.id)
+  }
+
+  const handleStartEditBlink = (account: LocalBlinkAccount) => {
+    setEditingWalletLabel({ type: "blink", id: account.id })
+    setEditedWalletLabel(account.label || "")
+  }
+
+  const handleDeleteBlinkAccount = (account: LocalBlinkAccount) => {
+    if (confirm("Delete this wallet?")) {
+      removeBlinkAccount(account.id)
+    }
+  }
+
+  const handleSaveBlinkLabel = async () => {
+    // Update the label using updateBlinkAccount
+    await updateBlinkAccount(editingWalletLabel!.id!, {
+      label: editedWalletLabel.trim() || "Blink Wallet",
+    })
+    // Close the edit form
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  const handleCancelEditLabel = () => {
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  const handleUseNpubCashWallet = async (wallet: LocalBlinkAccount) => {
+    // Deactivate NWC if active
+    if (activeNWC) {
+      await setActiveNWC(null)
+    }
+    // Deactivate any other Blink account
+    if (activeBlinkAccount) {
+      await setActiveBlinkAccount(null)
+    }
+    // Activate this npub.cash wallet
+    await setActiveBlinkAccount(wallet.id)
+  }
+
+  const handleStartEditNpubCash = (wallet: LocalBlinkAccount) => {
+    setEditingWalletLabel({ type: "npub-cash", id: wallet.id })
+    setEditedWalletLabel(wallet.label || "")
+  }
+
+  const handleDeleteNpubCashWallet = (wallet: LocalBlinkAccount) => {
+    if (confirm("Delete this wallet?")) {
+      removeBlinkAccount(wallet.id)
+    }
+  }
+
+  const handleSaveNpubCashLabel = async () => {
+    // Update the label using updateBlinkAccount (npub.cash wallets are stored as Blink accounts)
+    await updateBlinkAccount(editingWalletLabel!.id!, {
+      label: editedWalletLabel.trim() || "npub.cash Wallet",
+    })
+    // Close the edit form
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  const handleUseNwcConnection = async (conn: LocalNWCConnection) => {
+    // Deactivate any active Blink account first
+    if (activeBlinkAccount) {
+      // Note: We can't easily deactivate Blink accounts, but we set NWC as active
+    }
+    await setActiveNWC(conn.id)
+  }
+
+  const handleStartEditNwc = (conn: LocalNWCConnection) => {
+    setEditingWalletLabel({ type: "nwc", id: conn.id })
+    setEditedWalletLabel(conn.label || "")
+  }
+
+  const handleDeleteNwcConnection = (conn: LocalNWCConnection) => {
+    if (confirm("Delete this NWC connection?")) {
+      removeNWCConnection(conn.id)
+    }
+  }
+
+  const handleSaveNwcLabel = () => {
+    // Update the label using updateNWCConnection
+    updateNWCConnection(editingWalletLabel!.id!, {
+      label: editedWalletLabel.trim() || "NWC Wallet",
+    })
+    // Close the edit form
+    setEditingWalletLabel(null)
+    setEditedWalletLabel("")
+  }
+
+  if (isBlinkClassic) {
+    const fieldBox =
+      "h-[50px] bg-bk-surface rounded-lg border border-bk-neutral flex items-center px-[14px] focus-within:border-bk-accent"
+    const fieldInput =
+      "flex-1 min-w-0 h-full bg-transparent text-bk-p2 text-bk-text placeholder:text-bk-muted focus:outline-none"
+    const footerClass =
+      "shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] max-w-md mx-auto w-full flex flex-col gap-1"
+    const bodyClass = "max-w-md mx-auto w-full flex flex-col gap-4 pt-2 pb-6"
+
+    const errorBox = addAccountError ? (
+      <div className="rounded-xl bg-bk-surface p-[14px] text-bk-p3 text-bk-error">
+        {addAccountError}
+      </div>
+    ) : null
+
+    const labelSummary = (fallback: string) => (
+      <Card>
+        <Row title="Label" value={newAccountLabel || fallback} />
+      </Card>
+    )
+
+    const fieldLabel = (text: string) => (
+      <label className="block text-bk-p3 text-bk-text mb-2">{text}</label>
+    )
+
+    const hint = (children: React.ReactNode) => (
+      <p className="mt-2 text-bk-p4 text-bk-muted">{children}</p>
+    )
+
+    const validBox = (title: React.ReactNode, children?: React.ReactNode) => (
+      <InfoBox icon={<CheckCircleIcon size={20} className="text-bk-success" />}>
+        <p className="text-bk-p3 font-bold text-bk-success break-all">{title}</p>
+        {children}
+      </InfoBox>
+    )
+
+    const walletIcon = (active: boolean, icon: React.ReactNode) => (
+      <span
+        className={`w-10 h-10 rounded-full flex items-center justify-center ${
+          active ? "bg-bk-accent text-black" : "bg-bk-bg text-bk-text"
+        }`}
+      >
+        {icon}
+      </span>
+    )
+
+    const isEditingAny =
+      editingWalletLabel?.type === "blink" ||
+      editingWalletLabel?.type === "npub-cash" ||
+      editingWalletLabel?.type === "nwc"
+
+    const handleSaveEditedLabel = () => {
+      if (editingWalletLabel?.type === "blink") return handleSaveBlinkLabel()
+      if (editingWalletLabel?.type === "npub-cash") return handleSaveNpubCashLabel()
+      if (editingWalletLabel?.type === "nwc") return handleSaveNwcLabel()
+    }
+
+    // One wallet in the list: icon, label, address, type, Use/Active, then
+    // Edit and Delete (or the label field while it is being edited).
+    const walletBlock = ({
+      key,
+      active,
+      icon,
+      label,
+      address,
+      addressMono,
+      type,
+      onUse,
+      editing,
+      editTitle,
+      editPlaceholder,
+      onEdit,
+      onDelete,
+    }: {
+      key: string
+      active: boolean
+      icon: React.ReactNode
+      label: string
+      address: React.ReactNode
+      addressMono?: boolean
+      type: string
+      onUse: () => void
+      editing: boolean
+      editTitle: string
+      editPlaceholder: string
+      onEdit: () => void
+      onDelete: () => void
+    }) => (
+      <div key={key} className="py-[14px]">
+        <div className="flex items-center gap-3">
+          <span className="shrink-0">{walletIcon(active, icon)}</span>
+          <div className="flex-1 min-w-0">
+            <p className="text-bk-p2 font-bold text-bk-text truncate">{label}</p>
+            <p
+              className={`text-bk-p4 text-bk-muted truncate ${addressMono ? "font-mono" : ""}`}
+            >
+              {address}
+            </p>
+            <div className="mt-1">
+              <StatusPill tone="muted">{type}</StatusPill>
+            </div>
+          </div>
+          <div className="shrink-0">
+            {active ? (
+              <StatusPill tone="success">Active</StatusPill>
+            ) : (
+              <Chip onClick={onUse}>Use</Chip>
+            )}
+          </div>
+        </div>
+        {editing ? (
+          <div className="mt-3 pl-[52px]">
+            <p className="text-bk-p3 text-bk-text mb-2">{editTitle}</p>
+            <div className={fieldBox}>
+              <input
+                type="text"
+                value={editedWalletLabel}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setEditedWalletLabel(e.target.value)
+                }
+                placeholder={editPlaceholder}
+                className={fieldInput}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-2 pl-[52px] flex gap-6">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="text-bk-p3 font-bold text-bk-accent"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="text-bk-p3 font-bold text-bk-error"
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+    )
+
+    const shell = (
+      title: React.ReactNode,
+      onBack: () => void,
+      content: React.ReactNode,
+      footer: React.ReactNode,
+      onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void,
+    ) => {
+      const inner = (
+        <>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5">
+            <div className={bodyClass}>{content}</div>
+          </div>
+          {footer && <div className={footerClass}>{footer}</div>}
+        </>
+      )
+      return (
+        <div className="fixed inset-0 z-50 bg-bk-bg flex flex-col h-[100dvh]">
+          <ScreenHeader title={title} onBack={onBack} />
+          {onSubmit ? (
+            <form onSubmit={onSubmit} className="flex-1 min-h-0 flex flex-col">
+              {inner}
+            </form>
+          ) : (
+            inner
+          )}
+        </div>
+      )
+    }
+
+    // ── Add wallet, step 1: label and wallet type ──
+    if (showAddAccountForm && !newAccountType) {
+      return shell(
+        "Wallets",
+        handleBack,
+        <>
+          <p className="text-bk-p2 font-bold text-bk-text">Step 1: Name Your Wallet</p>
+          <div>
+            {fieldLabel("Label")}
+            <div className={fieldBox}>
+              <input
+                type="text"
+                value={newAccountLabel}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setNewAccountLabel(e.target.value)
+                }
+                placeholder="My Wallet"
+                className={fieldInput}
+              />
+            </div>
+          </div>
+          <p className="text-bk-p2 font-bold text-bk-text pt-2">
+            Step 2: Choose Wallet Type
+          </p>
+          <Card>
+            <button
+              type="button"
+              onClick={() => setNewAccountType("blink-ln-address")}
+              className="w-full flex items-center gap-3 min-h-[52px] py-[14px] text-left active:bg-bk-pressed"
+            >
+              <span className="shrink-0 text-bk-text">
+                <LightningIcon size={24} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-bk-p2 text-bk-text">
+                  Blink Lightning Address
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <StatusPill tone="accent">Recommended</StatusPill>
+                  <span className="text-bk-p4 text-bk-muted">
+                    Simple setup with username
+                  </span>
+                </span>
+              </span>
+              <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+            </button>
+            <Row
+              icon={<KeyIcon size={24} />}
+              title="Blink API"
+              subtitle="Full features"
+              chevron
+              onClick={() => setNewAccountType("blink")}
+            />
+            <Row
+              icon={<LinkIconIcon size={24} />}
+              title="NWC"
+              subtitle="Any wallet"
+              chevron
+              onClick={() => setNewAccountType("nwc")}
+            />
+          </Card>
+        </>,
+        <SecondaryButton onClick={handleCancelTypeChooser}>Cancel</SecondaryButton>,
+      )
+    }
+
+    // ── Add wallet, step 2: Blink API key ──
+    if (showAddAccountForm && newAccountType === "blink") {
+      return shell(
+        "Add Blink Wallet",
+        handleBackFromBlinkApi,
+        <>
+          {labelSummary("Blink Wallet")}
+          <div>
+            {fieldLabel("Blink API Key")}
+            <div className={fieldBox}>
+              <input
+                type="password"
+                value={newAccountApiKey}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                  setNewAccountApiKey(e.target.value)
+                }
+                placeholder={isStaging() ? "galoy_staging_..." : "blink_..."}
+                required
+                autoFocus
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className={fieldInput}
+              />
+            </div>
+            {hint(
+              <>
+                Get from{" "}
+                <a
+                  href="https://dashboard.blink.sv"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-bk-accent font-bold"
+                >
+                  dashboard.blink.sv
+                </a>
+              </>,
+            )}
+          </div>
+          {errorBox}
+        </>,
+        <>
+          <PrimaryButton type="submit" disabled={addAccountLoading}>
+            {addAccountLoading ? "Validating..." : "Add Wallet"}
+          </PrimaryButton>
+          <SecondaryButton onClick={handleCancelBlinkApi}>Cancel</SecondaryButton>
+        </>,
+        handleSubmitBlinkApi,
+      )
+    }
+
+    // ── Add wallet, step 2: Blink Lightning Address ──
+    if (showAddAccountForm && newAccountType === "blink-ln-address") {
+      return shell(
+        "Add Blink Lightning Address",
+        handleBackFromLnAddress,
+        <>
+          {labelSummary("Blink Wallet")}
+          <div>
+            {fieldLabel("Blink Username")}
+            <div className={fieldBox}>
+              <input
+                type="text"
+                value={newAccountLnAddress}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                  setNewAccountLnAddress(e.target.value)
+                  setLnAddressValidated(null)
+                  setAddAccountError(null)
+                }}
+                placeholder="username or username@blink.sv"
+                required
+                autoFocus
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className={fieldInput}
+              />
+            </div>
+            {hint("Your Blink wallet username")}
+          </div>
+          {lnAddressValidated &&
+            validBox(
+              lnAddressValidated.lightningAddress,
+              <p className="mt-1">
+                Note: Transaction history not available with this method
+              </p>,
+            )}
+          {errorBox}
+        </>,
+        <>
+          {!lnAddressValidated && newAccountLnAddress.trim() && (
+            <PrimaryButton type="submit" disabled={lnAddressValidating}>
+              {lnAddressValidating ? "Validating..." : "Validate"}
+            </PrimaryButton>
+          )}
+          {lnAddressValidated && (
+            <PrimaryButton type="submit" disabled={addAccountLoading}>
+              {addAccountLoading ? "Adding..." : "Add Wallet"}
+            </PrimaryButton>
+          )}
+          <SecondaryButton onClick={handleCancelLnAddress}>Cancel</SecondaryButton>
+        </>,
+        handleSubmitLnAddress,
+      )
+    }
+
+    // ── Add wallet, step 2: NWC connection ──
+    if (showAddAccountForm && newAccountType === "nwc") {
+      return shell(
+        "Add NWC Wallet",
+        handleBackFromNwc,
+        <>
+          {labelSummary("NWC Wallet")}
+          <div>
+            {fieldLabel("NWC Connection String")}
+            <div className="bg-bk-surface rounded-lg border border-bk-neutral px-[14px] py-3 focus-within:border-bk-accent">
+              <textarea
+                value={newAccountNwcUri}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                  setNewAccountNwcUri(e.target.value)
+                  setNwcValidated(null)
+                }}
+                placeholder="nostr+walletconnect://..."
+                rows={3}
+                autoFocus
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className="w-full bg-transparent text-bk-p3 font-mono text-bk-text placeholder:text-bk-muted focus:outline-none resize-none"
+              />
+            </div>
+            {hint("Get from your wallet app (Alby, Coinos, Zeus, minibits.cash, etc.)")}
+          </div>
+          {nwcValidated &&
+            validBox(
+              "Valid Connection",
+              <>
+                <p className="mt-1">
+                  Wallet: {nwcValidated.walletPubkey.slice(0, 8)}...
+                  {nwcValidated.walletPubkey.slice(-8)}
+                </p>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {nwcValidated.capabilities.slice(0, 4).map((cap, i) => (
+                    <StatusPill key={i} tone="muted">
+                      {cap}
+                    </StatusPill>
+                  ))}
+                </div>
+              </>,
+            )}
+          {errorBox}
+        </>,
+        <>
+          <PrimaryButton type="submit" disabled={addAccountLoading || nwcValidating}>
+            {nwcValidating
+              ? "Validating..."
+              : addAccountLoading
+                ? "Adding..."
+                : nwcValidated
+                  ? "Add Wallet"
+                  : "Validate"}
+          </PrimaryButton>
+          <SecondaryButton onClick={handleCancelNwc}>Cancel</SecondaryButton>
+        </>,
+        handleSubmitNwc,
+      )
+    }
+
+    // ── Add wallet, step 2: npub.cash ──
+    if (showAddAccountForm && newAccountType === "npub-cash") {
+      return shell(
+        "Add npub.cash Wallet",
+        handleBackFromNpubCash,
+        <>
+          {labelSummary("npub.cash Wallet")}
+          <div>
+            {fieldLabel("npub.cash Lightning Address")}
+            <div
+              className={`h-[50px] bg-bk-surface rounded-lg border flex items-center px-[14px] focus-within:border-bk-accent ${
+                npubCashValidated ? "border-bk-success" : "border-bk-neutral"
+              }`}
+            >
+              <input
+                type="text"
+                value={newNpubCashAddress}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                  setNewNpubCashAddress(e.target.value)
+                  setNpubCashValidated(null)
+                }}
+                placeholder="npub1...@npub.cash or username@npub.cash"
+                autoFocus
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className={fieldInput}
+              />
+            </div>
+            {hint("Your full npub.cash Lightning Address")}
+          </div>
+          {npubCashValidated &&
+            validBox(
+              npubCashValidated.lightningAddress,
+              <>
+                <p className="mt-1">
+                  Min: {npubCashValidated.minSendable} sats • Max:{" "}
+                  {npubCashValidated.maxSendable?.toLocaleString()} sats
+                </p>
+                <p className="mt-1 text-bk-accent">
+                  Payments will be converted to Cashu ecash tokens
+                </p>
+              </>,
+            )}
+          {errorBox}
+        </>,
+        <>
+          <PrimaryButton type="submit" disabled={npubCashValidating || addAccountLoading}>
+            {npubCashValidating
+              ? "Validating..."
+              : addAccountLoading
+                ? "Adding..."
+                : npubCashValidated
+                  ? "Add Wallet"
+                  : "Validate"}
+          </PrimaryButton>
+          <SecondaryButton onClick={handleCancelNpubCash}>Cancel</SecondaryButton>
+        </>,
+        handleSubmitNpubCash,
+      )
+    }
+
+    // ── Wallet list ──
+    const listedBlink = (blinkAccounts || []).filter(
+      (a: LocalBlinkAccount) => a.type !== "npub-cash",
+    )
+    const hasWallets =
+      listedBlink.length > 0 ||
+      (npubCashWallets?.length ?? 0) > 0 ||
+      (nwcConnections?.length ?? 0) > 0
+    const isEmpty =
+      (!blinkAccounts || blinkAccounts.length === 0) &&
+      (!nwcConnections || nwcConnections.length === 0)
+
+    return shell(
+      "Wallets",
+      handleBack,
+      <>
+        {hasWallets && (
+          <Card>
+            {listedBlink.map((account: LocalBlinkAccount) =>
+              walletBlock({
+                key: `blink-${account.id}`,
+                active: !!account.isActive && !activeNWC,
+                icon: <LightningIcon size={20} />,
+                label: account.label || "Blink Wallet",
+                address: `@${account.username || "Unknown"}`,
+                type:
+                  account.type === "ln-address"
+                    ? "Blink Lightning Address"
+                    : "Blink API Key",
+                onUse: () => handleUseBlinkAccount(account),
+                editing:
+                  editingWalletLabel?.type === "blink" &&
+                  editingWalletLabel.id === account.id,
+                editTitle: "Edit Wallet Label",
+                editPlaceholder: "Enter wallet label",
+                onEdit: () => handleStartEditBlink(account),
+                onDelete: () => handleDeleteBlinkAccount(account),
+              }),
+            )}
+            {(npubCashWallets || []).map((wallet: LocalBlinkAccount) =>
+              walletBlock({
+                key: `npubcash-${wallet.id}`,
+                active: !!wallet.isActive && !activeNWC,
+                icon: <CoinsIcon size={20} />,
+                label: wallet.label || "npub.cash Wallet",
+                address: wallet.lightningAddress,
+                type: "Cashu",
+                onUse: () => handleUseNpubCashWallet(wallet),
+                editing:
+                  editingWalletLabel?.type === "npub-cash" &&
+                  editingWalletLabel.id === wallet.id,
+                editTitle: "Edit Wallet Label",
+                editPlaceholder: "Enter wallet label",
+                onEdit: () => handleStartEditNpubCash(wallet),
+                onDelete: () => handleDeleteNpubCashWallet(wallet),
+              }),
+            )}
+            {(nwcConnections || []).map((conn: LocalNWCConnection) =>
+              walletBlock({
+                key: `nwc-${conn.id}`,
+                active: activeNWC?.id === conn.id,
+                icon: <LinkIconIcon size={20} />,
+                label: conn.label || "NWC Wallet",
+                address: (
+                  <>
+                    {conn.walletPubkey?.slice(0, 8)}...
+                    {conn.walletPubkey?.slice(-8)}
+                  </>
+                ),
+                addressMono: true,
+                type: "NWC",
+                onUse: () => handleUseNwcConnection(conn),
+                editing:
+                  editingWalletLabel?.type === "nwc" && editingWalletLabel.id === conn.id,
+                editTitle: "Edit NWC Connection Label",
+                editPlaceholder: "Enter connection label",
+                onEdit: () => handleStartEditNwc(conn),
+                onDelete: () => handleDeleteNwcConnection(conn),
+              }),
+            )}
+          </Card>
+        )}
+
+        {isEmpty && (
+          <div className="rounded-xl bg-bk-surface p-6 text-center flex flex-col items-center gap-2">
+            <WalletIcon size={40} className="text-bk-muted" />
+            <p className="text-bk-p2 font-bold text-bk-text">No wallets connected</p>
+            <p className="text-bk-p3 text-bk-muted">
+              Add a Blink, NWC, or npub.cash wallet to get started
+            </p>
+          </div>
+        )}
+
+        <div className="text-bk-p4 text-bk-muted text-center space-y-1">
+          <p>
+            <span className="font-bold text-bk-text">Blink:</span>{" "}
+            <a
+              href="https://dashboard.blink.sv"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-bk-accent font-bold"
+            >
+              dashboard.blink.sv
+            </a>
+          </p>
+          <p>
+            <span className="font-bold text-bk-text">NWC:</span> Alby, Coinos, Zeus,
+            minibits.cash etc.
+          </p>
+          <p>
+            <span className="font-bold text-bk-text">Cashu:</span>{" "}
+            <a
+              href="https://npub.cash"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-bk-accent font-bold"
+            >
+              npub.cash
+            </a>
+          </p>
+        </div>
+      </>,
+      isEditingAny ? (
+        <>
+          <PrimaryButton onClick={handleSaveEditedLabel}>Save</PrimaryButton>
+          <SecondaryButton onClick={handleCancelEditLabel}>Cancel</SecondaryButton>
+        </>
+      ) : authMode === "nostr" ? (
+        <PrimaryButton onClick={() => setShowAddAccountForm(true)}>
+          <PlusIcon size={20} />
+          Add Wallet
+        </PrimaryButton>
+      ) : null,
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div
@@ -196,19 +1215,7 @@ export default function WalletsOverlay({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center h-16">
               <button
-                onClick={() => {
-                  setShowAccountSettings(false)
-                  setShowAddAccountForm(false)
-                  setNewAccountApiKey("")
-                  setNewAccountLabel("")
-                  setNewAccountNwcUri("")
-                  setNewAccountLnAddress("")
-                  setNewAccountType(null)
-                  setAddAccountError(null)
-                  setNwcValidated(null)
-                  setLnAddressValidated(null)
-                  setConfirmDeleteWallet(null)
-                }}
+                onClick={handleBack}
                 className="flex items-center text-gray-700 dark:text-white hover:text-blink-accent dark:hover:text-blink-accent"
               >
                 <span className="text-2xl mr-2">&#8249;</span>
@@ -399,11 +1406,7 @@ export default function WalletsOverlay({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowAddAccountForm(false)
-                      setNewAccountLabel("")
-                      setAddAccountError(null)
-                    }}
+                    onClick={handleCancelTypeChooser}
                     className={`w-full py-2 text-sm font-medium rounded-md transition-colors ${
                       darkMode
                         ? "bg-gray-800 text-gray-300 hover:bg-gray-700"
@@ -423,10 +1426,7 @@ export default function WalletsOverlay({
               >
                 <div className="flex items-center gap-2 mb-3">
                   <button
-                    onClick={() => {
-                      setNewAccountType(null)
-                      setAddAccountError(null)
-                    }}
+                    onClick={handleBackFromBlinkApi}
                     className={`p-1 rounded ${darkMode ? "hover:bg-gray-800" : "hover:bg-gray-200"}`}
                   >
                     <svg
@@ -449,60 +1449,7 @@ export default function WalletsOverlay({
                     Add Blink Wallet
                   </h3>
                 </div>
-                <form
-                  onSubmit={async (e: React.FormEvent<HTMLFormElement>) => {
-                    e.preventDefault()
-                    if (!newAccountApiKey.trim()) {
-                      setAddAccountError("Enter an API key")
-                      return
-                    }
-                    setAddAccountLoading(true)
-                    setAddAccountError(null)
-                    try {
-                      const response = await fetch(getApiUrl(), {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                          "X-API-KEY": newAccountApiKey.trim(),
-                        },
-                        body: JSON.stringify({
-                          query:
-                            "query { me { id username defaultAccount { displayCurrency } } }",
-                        }),
-                      })
-                      if (!response.ok) throw new Error("Invalid API key")
-                      const data = await response.json()
-                      if (data.errors || !data.data?.me?.id)
-                        throw new Error("Invalid API key")
-                      const result = await addBlinkAccount({
-                        label: newAccountLabel.trim() || "Blink Wallet",
-                        apiKey: newAccountApiKey.trim(),
-                        username: data.data.me.username,
-                        defaultCurrency:
-                          data.data.me.defaultAccount?.displayCurrency || "BTC",
-                      })
-                      if (!result.success)
-                        throw new Error(result.error || "Failed to add wallet")
-                      if (authMode === "nostr") {
-                        await storeBlinkAccountOnServer(
-                          newAccountApiKey.trim(),
-                          data.data.me.defaultAccount?.displayCurrency || "BTC",
-                          newAccountLabel || data.data.me.username,
-                        )
-                      }
-                      // Reset form
-                      setNewAccountApiKey("")
-                      setNewAccountLabel("")
-                      setNewAccountType(null)
-                      setShowAddAccountForm(false)
-                    } catch (err: unknown) {
-                      setAddAccountError((err as Error).message)
-                    } finally {
-                      setAddAccountLoading(false)
-                    }
-                  }}
-                  className="space-y-3"
-                >
+                <form onSubmit={handleSubmitBlinkApi} className="space-y-3">
                   <div
                     className={`p-2 rounded text-xs ${darkMode ? "bg-gray-800 text-gray-400" : "bg-gray-100 text-gray-600"}`}
                   >
@@ -560,13 +1507,7 @@ export default function WalletsOverlay({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddAccountForm(false)
-                        setNewAccountApiKey("")
-                        setNewAccountLabel("")
-                        setNewAccountType(null)
-                        setAddAccountError(null)
-                      }}
+                      onClick={handleCancelBlinkApi}
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
                         darkMode
                           ? "bg-gray-800 text-gray-300 hover:bg-gray-700"
@@ -587,12 +1528,7 @@ export default function WalletsOverlay({
               >
                 <div className="flex items-center gap-2 mb-3">
                   <button
-                    onClick={() => {
-                      setNewAccountType(null)
-                      setAddAccountError(null)
-                      setLnAddressValidated(null)
-                      setNewAccountLnAddress("")
-                    }}
+                    onClick={handleBackFromLnAddress}
                     className={`p-1 rounded ${darkMode ? "hover:bg-gray-800" : "hover:bg-gray-200"}`}
                   >
                     <svg
@@ -615,66 +1551,7 @@ export default function WalletsOverlay({
                     Add Blink Lightning Address
                   </h3>
                 </div>
-                <form
-                  onSubmit={async (e: React.FormEvent<HTMLFormElement>) => {
-                    e.preventDefault()
-                    if (!lnAddressValidated) {
-                      // Validate first
-                      if (!newAccountLnAddress.trim()) {
-                        setAddAccountError("Enter a username or lightning address")
-                        return
-                      }
-                      setLnAddressValidating(true)
-                      setAddAccountError(null)
-                      try {
-                        const response = await fetch("/api/blink/validate-ln-address", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ lnAddress: newAccountLnAddress.trim() }),
-                        })
-                        const data = await response.json()
-                        if (!response.ok) {
-                          setAddAccountError(data.error || "Failed to validate")
-                          setLnAddressValidating(false)
-                          return
-                        }
-                        setLnAddressValidated(data)
-                      } catch (err: unknown) {
-                        setAddAccountError((err as Error).message || "Validation failed")
-                      } finally {
-                        setLnAddressValidating(false)
-                      }
-                      return
-                    }
-                    // Add the wallet
-                    setAddAccountLoading(true)
-                    setAddAccountError(null)
-                    try {
-                      const result = await addBlinkLnAddressWallet({
-                        label:
-                          newAccountLabel.trim() ||
-                          `${lnAddressValidated.username}@${getLnAddressDomain()}`,
-                        username: lnAddressValidated.username,
-                        walletId: lnAddressValidated.walletId,
-                        walletCurrency: lnAddressValidated.walletCurrency,
-                        lightningAddress: lnAddressValidated.lightningAddress,
-                      })
-                      if (!result.success)
-                        throw new Error(result.error || "Failed to add wallet")
-                      // Reset form
-                      setNewAccountLnAddress("")
-                      setNewAccountLabel("")
-                      setNewAccountType(null)
-                      setShowAddAccountForm(false)
-                      setLnAddressValidated(null)
-                    } catch (err: unknown) {
-                      setAddAccountError((err as Error).message)
-                    } finally {
-                      setAddAccountLoading(false)
-                    }
-                  }}
-                  className="space-y-3"
-                >
+                <form onSubmit={handleSubmitLnAddress} className="space-y-3">
                   <div
                     className={`p-2 rounded text-xs ${darkMode ? "bg-gray-800 text-gray-400" : "bg-gray-100 text-gray-600"}`}
                   >
@@ -774,14 +1651,7 @@ export default function WalletsOverlay({
                     )}
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddAccountForm(false)
-                        setNewAccountLnAddress("")
-                        setNewAccountLabel("")
-                        setNewAccountType(null)
-                        setAddAccountError(null)
-                        setLnAddressValidated(null)
-                      }}
+                      onClick={handleCancelLnAddress}
                       className={`${lnAddressValidated ? "flex-1" : "w-full"} py-2 text-sm font-medium rounded-md transition-colors ${
                         darkMode
                           ? "bg-gray-800 text-gray-300 hover:bg-gray-700"
@@ -802,12 +1672,7 @@ export default function WalletsOverlay({
               >
                 <div className="flex items-center gap-2 mb-3">
                   <button
-                    onClick={() => {
-                      setNewAccountType(null)
-                      setAddAccountError(null)
-                      setNwcValidated(null)
-                      setNewAccountNwcUri("")
-                    }}
+                    onClick={handleBackFromNwc}
                     className={`p-1 rounded ${darkMode ? "hover:bg-gray-800" : "hover:bg-gray-200"}`}
                   >
                     <svg
@@ -830,68 +1695,7 @@ export default function WalletsOverlay({
                     Add NWC Wallet
                   </h3>
                 </div>
-                <form
-                  onSubmit={async (e: React.FormEvent<HTMLFormElement>) => {
-                    e.preventDefault()
-                    if (!nwcValidated) {
-                      // Validate first
-                      if (!newAccountNwcUri.trim()) {
-                        setAddAccountError("Enter a connection string")
-                        return
-                      }
-                      setNwcValidating(true)
-                      setAddAccountError(null)
-                      try {
-                        const validation = await NWCClient.validate(
-                          newAccountNwcUri.trim(),
-                        )
-                        if (!validation.valid) {
-                          setAddAccountError(
-                            validation.error || "Invalid connection string",
-                          )
-                          setNwcValidating(false)
-                          return
-                        }
-                        const tempClient = new NWCClient(newAccountNwcUri.trim())
-                        setNwcValidated({
-                          walletPubkey: tempClient.getWalletPubkey(),
-                          relays: tempClient.getRelays(),
-                          capabilities: validation.info?.methods || [],
-                        })
-                        tempClient.close()
-                      } catch (err: unknown) {
-                        setAddAccountError(
-                          (err as Error).message || "Invalid connection string",
-                        )
-                      } finally {
-                        setNwcValidating(false)
-                      }
-                      return
-                    }
-                    // Add the wallet
-                    setAddAccountLoading(true)
-                    setAddAccountError(null)
-                    try {
-                      const result = await addNWCConnection(
-                        newAccountNwcUri.trim(),
-                        newAccountLabel.trim() || "NWC Wallet",
-                      )
-                      if (!result.success)
-                        throw new Error(result.error || "Failed to add wallet")
-                      // Reset form
-                      setNewAccountNwcUri("")
-                      setNewAccountLabel("")
-                      setNewAccountType(null)
-                      setNwcValidated(null)
-                      setShowAddAccountForm(false)
-                    } catch (err: unknown) {
-                      setAddAccountError((err as Error).message)
-                    } finally {
-                      setAddAccountLoading(false)
-                    }
-                  }}
-                  className="space-y-3"
-                >
+                <form onSubmit={handleSubmitNwc} className="space-y-3">
                   <div
                     className={`p-2 rounded text-xs ${darkMode ? "bg-gray-800 text-gray-400" : "bg-gray-100 text-gray-600"}`}
                   >
@@ -994,14 +1798,7 @@ export default function WalletsOverlay({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddAccountForm(false)
-                        setNewAccountNwcUri("")
-                        setNewAccountLabel("")
-                        setNewAccountType(null)
-                        setNwcValidated(null)
-                        setAddAccountError(null)
-                      }}
+                      onClick={handleCancelNwc}
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
                         darkMode
                           ? "bg-gray-800 text-gray-300 hover:bg-gray-700"
@@ -1022,12 +1819,7 @@ export default function WalletsOverlay({
               >
                 <div className="flex items-center gap-2 mb-3">
                   <button
-                    onClick={() => {
-                      setNewAccountType(null)
-                      setAddAccountError(null)
-                      setNpubCashValidated(null)
-                      setNewNpubCashAddress("")
-                    }}
+                    onClick={handleBackFromNpubCash}
                     className={`p-1 rounded ${darkMode ? "hover:bg-gray-800" : "hover:bg-gray-200"}`}
                   >
                     <svg
@@ -1050,70 +1842,7 @@ export default function WalletsOverlay({
                     Add npub.cash Wallet
                   </h3>
                 </div>
-                <form
-                  onSubmit={async (e: React.FormEvent<HTMLFormElement>) => {
-                    e.preventDefault()
-                    if (!npubCashValidated) {
-                      // Validate first
-                      if (!newNpubCashAddress.trim()) {
-                        setAddAccountError("Enter an npub.cash address")
-                        return
-                      }
-                      if (!isNpubCashAddress(newNpubCashAddress.trim())) {
-                        setAddAccountError(
-                          "Invalid npub.cash address format. Must be npub1...@npub.cash or username@npub.cash",
-                        )
-                        return
-                      }
-                      setNpubCashValidating(true)
-                      setAddAccountError(null)
-                      try {
-                        const probeResult = await probeNpubCashAddress(
-                          newNpubCashAddress.trim(),
-                        )
-                        if (probeResult.valid) {
-                          setNpubCashValidated({
-                            lightningAddress: newNpubCashAddress.trim(),
-                            minSendable: probeResult.minSats ?? 0,
-                            maxSendable: probeResult.maxSats ?? 0,
-                          })
-                        } else {
-                          setAddAccountError(
-                            probeResult.error || "Could not validate npub.cash address",
-                          )
-                        }
-                      } catch (err: unknown) {
-                        setAddAccountError((err as Error).message || "Validation failed")
-                      } finally {
-                        setNpubCashValidating(false)
-                      }
-                      return
-                    }
-                    // Add the wallet
-                    setAddAccountLoading(true)
-                    setAddAccountError(null)
-                    try {
-                      const result = await addNpubCashWallet({
-                        label:
-                          newAccountLabel.trim() || npubCashValidated.lightningAddress,
-                        lightningAddress: npubCashValidated.lightningAddress,
-                      })
-                      if (!result.success)
-                        throw new Error(result.error || "Failed to add wallet")
-                      // Reset form
-                      setNewNpubCashAddress("")
-                      setNewAccountLabel("")
-                      setNewAccountType(null)
-                      setShowAddAccountForm(false)
-                      setNpubCashValidated(null)
-                    } catch (err: unknown) {
-                      setAddAccountError((err as Error).message)
-                    } finally {
-                      setAddAccountLoading(false)
-                    }
-                  }}
-                  className="space-y-3"
-                >
+                <form onSubmit={handleSubmitNpubCash} className="space-y-3">
                   <div
                     className={`p-2 rounded text-xs ${darkMode ? "bg-gray-800 text-gray-400" : "bg-gray-100 text-gray-600"}`}
                   >
@@ -1212,14 +1941,7 @@ export default function WalletsOverlay({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddAccountForm(false)
-                        setNewNpubCashAddress("")
-                        setNewAccountLabel("")
-                        setNewAccountType(null)
-                        setNpubCashValidated(null)
-                        setAddAccountError(null)
-                      }}
+                      onClick={handleCancelNpubCash}
                       className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
                         darkMode
                           ? "bg-gray-800 text-gray-300 hover:bg-gray-700"
@@ -1289,13 +2011,7 @@ export default function WalletsOverlay({
                             </span>
                           ) : (
                             <button
-                              onClick={async () => {
-                                // Deactivate any active NWC first
-                                if (activeNWC) {
-                                  await setActiveNWC(null)
-                                }
-                                setActiveBlinkAccount(account.id)
-                              }}
+                              onClick={() => handleUseBlinkAccount(account)}
                               className={`px-3 py-1 text-xs font-medium rounded transition-colors ${getWalletUseButtonClasses()}`}
                             >
                               Use
@@ -1309,10 +2025,7 @@ export default function WalletsOverlay({
                         className={`flex gap-2 mt-3 pt-3 border-t ${isBlinkClassic ? (isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light") : "border-gray-200 dark:border-gray-700"}`}
                       >
                         <button
-                          onClick={() => {
-                            setEditingWalletLabel({ type: "blink", id: account.id })
-                            setEditedWalletLabel(account.label || "")
-                          }}
+                          onClick={() => handleStartEditBlink(account)}
                           className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                             isBlinkClassic
                               ? `${getSecondaryTextClasses()} hover:text-blink-classic-amber border ${isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light"}`
@@ -1322,11 +2035,7 @@ export default function WalletsOverlay({
                           Edit
                         </button>
                         <button
-                          onClick={() => {
-                            if (confirm("Delete this wallet?")) {
-                              removeBlinkAccount(account.id)
-                            }
-                          }}
+                          onClick={() => handleDeleteBlinkAccount(account)}
                           className={`flex-1 py-2 text-sm rounded-lg text-red-500 hover:text-red-700 border transition-colors ${
                             isBlinkClassic
                               ? isBlinkClassicDark
@@ -1362,24 +2071,13 @@ export default function WalletsOverlay({
                   />
                   <div className="flex gap-2 mt-3">
                     <button
-                      onClick={async () => {
-                        // Update the label using updateBlinkAccount
-                        await updateBlinkAccount(editingWalletLabel.id!, {
-                          label: editedWalletLabel.trim() || "Blink Wallet",
-                        })
-                        // Close the edit form
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleSaveBlinkLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${isBlinkClassic ? "bg-blink-classic-amber text-black hover:bg-blink-classic-amber/80" : "bg-amber-600 text-white hover:bg-amber-700"}`}
                     >
                       Save
                     </button>
                     <button
-                      onClick={() => {
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleCancelEditLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                         isBlinkClassic
                           ? "bg-blink-classic-bg text-gray-300 hover:text-white border border-blink-classic-border"
@@ -1444,18 +2142,7 @@ export default function WalletsOverlay({
                           </span>
                         ) : (
                           <button
-                            onClick={async () => {
-                              // Deactivate NWC if active
-                              if (activeNWC) {
-                                await setActiveNWC(null)
-                              }
-                              // Deactivate any other Blink account
-                              if (activeBlinkAccount) {
-                                await setActiveBlinkAccount(null)
-                              }
-                              // Activate this npub.cash wallet
-                              await setActiveBlinkAccount(wallet.id)
-                            }}
+                            onClick={() => handleUseNpubCashWallet(wallet)}
                             className={`px-3 py-1 text-xs font-medium rounded transition-colors ${getWalletUseButtonClasses()}`}
                           >
                             Use
@@ -1469,10 +2156,7 @@ export default function WalletsOverlay({
                       className={`flex gap-2 mt-3 pt-3 border-t ${isBlinkClassic ? (isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light") : "border-gray-200 dark:border-gray-700"}`}
                     >
                       <button
-                        onClick={() => {
-                          setEditingWalletLabel({ type: "npub-cash", id: wallet.id })
-                          setEditedWalletLabel(wallet.label || "")
-                        }}
+                        onClick={() => handleStartEditNpubCash(wallet)}
                         className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                           isBlinkClassic
                             ? `${getSecondaryTextClasses()} hover:text-blink-classic-amber border ${isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light"}`
@@ -1482,11 +2166,7 @@ export default function WalletsOverlay({
                         Edit
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm("Delete this wallet?")) {
-                            removeBlinkAccount(wallet.id)
-                          }
-                        }}
+                        onClick={() => handleDeleteNpubCashWallet(wallet)}
                         className={`flex-1 py-2 text-sm rounded-lg text-red-500 hover:text-red-700 border transition-colors ${
                           isBlinkClassic
                             ? isBlinkClassicDark
@@ -1522,24 +2202,13 @@ export default function WalletsOverlay({
                   />
                   <div className="flex gap-2 mt-3">
                     <button
-                      onClick={async () => {
-                        // Update the label using updateBlinkAccount (npub.cash wallets are stored as Blink accounts)
-                        await updateBlinkAccount(editingWalletLabel.id!, {
-                          label: editedWalletLabel.trim() || "npub.cash Wallet",
-                        })
-                        // Close the edit form
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleSaveNpubCashLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${isBlinkClassic ? "bg-blink-classic-amber text-black hover:bg-blink-classic-amber/80" : "bg-teal-600 text-white hover:bg-teal-700"}`}
                     >
                       Save
                     </button>
                     <button
-                      onClick={() => {
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleCancelEditLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                         isBlinkClassic
                           ? "bg-blink-classic-bg text-gray-300 hover:text-white border border-blink-classic-border"
@@ -1617,13 +2286,7 @@ export default function WalletsOverlay({
                           </span>
                         ) : (
                           <button
-                            onClick={async () => {
-                              // Deactivate any active Blink account first
-                              if (activeBlinkAccount) {
-                                // Note: We can't easily deactivate Blink accounts, but we set NWC as active
-                              }
-                              await setActiveNWC(conn.id)
-                            }}
+                            onClick={() => handleUseNwcConnection(conn)}
                             className={`px-3 py-1 text-xs font-medium rounded transition-colors ${getWalletUseButtonClasses()}`}
                           >
                             Use
@@ -1637,10 +2300,7 @@ export default function WalletsOverlay({
                       className={`flex gap-2 mt-3 pt-3 border-t ${isBlinkClassic ? (isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light") : "border-gray-200 dark:border-gray-700"}`}
                     >
                       <button
-                        onClick={() => {
-                          setEditingWalletLabel({ type: "nwc", id: conn.id })
-                          setEditedWalletLabel(conn.label || "")
-                        }}
+                        onClick={() => handleStartEditNwc(conn)}
                         className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                           isBlinkClassic
                             ? `${getSecondaryTextClasses()} hover:text-blink-classic-amber border ${isBlinkClassicDark ? "border-blink-classic-border" : "border-blink-classic-border-light"}`
@@ -1650,11 +2310,7 @@ export default function WalletsOverlay({
                         Edit
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm("Delete this NWC connection?")) {
-                            removeNWCConnection(conn.id)
-                          }
-                        }}
+                        onClick={() => handleDeleteNwcConnection(conn)}
                         className={`flex-1 py-2 text-sm rounded-lg text-red-500 hover:text-red-700 border transition-colors ${
                           isBlinkClassic
                             ? isBlinkClassicDark
@@ -1690,24 +2346,13 @@ export default function WalletsOverlay({
                   />
                   <div className="flex gap-2 mt-3">
                     <button
-                      onClick={() => {
-                        // Update the label using updateNWCConnection
-                        updateNWCConnection(editingWalletLabel.id!, {
-                          label: editedWalletLabel.trim() || "NWC Wallet",
-                        })
-                        // Close the edit form
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleSaveNwcLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${isBlinkClassic ? "bg-blink-classic-amber text-black hover:bg-blink-classic-amber/80" : "bg-purple-600 text-white hover:bg-purple-700"}`}
                     >
                       Save
                     </button>
                     <button
-                      onClick={() => {
-                        setEditingWalletLabel(null)
-                        setEditedWalletLabel("")
-                      }}
+                      onClick={handleCancelEditLabel}
                       className={`flex-1 py-2 text-sm rounded-lg transition-colors ${
                         isBlinkClassic
                           ? "bg-blink-classic-bg text-gray-300 hover:text-white border border-blink-classic-border"

@@ -19,7 +19,15 @@
 import { QRCodeSVG } from "qrcode.react"
 import { useState, useEffect, useRef, useCallback } from "react"
 
-import CardholderBalance, { type CardholderBalanceData } from "./CardholderBalance"
+import { useTheme } from "../../lib/hooks/useTheme"
+import { InfoBox, PrimaryButton, SecondaryButton, Spinner } from "../ui/AppStyle"
+import { InfoIcon, MobileIcon, NfcIcon, WarningIcon } from "../ui/icons"
+
+import CardholderBalance, {
+  BalanceStateScreen,
+  TintedIcon,
+  type CardholderBalanceData,
+} from "./CardholderBalance"
 
 // ============================================================================
 // Types & Interfaces
@@ -130,6 +138,7 @@ function parseBoltcardUrl(url: string): ParsedBoltcardUrl | null {
  * WebNFCBalanceCheck component
  */
 export default function WebNFCBalanceCheck() {
+  const { isBlinkClassic } = useTheme()
   const [state, setState] = useState<StateValue>(State.CHECKING)
   const [error, setError] = useState<string | null>(null)
   const [balanceData, setBalanceData] = useState<CardholderBalanceData | null>(null)
@@ -312,6 +321,19 @@ export default function WebNFCBalanceCheck() {
   }, [stopScanning])
 
   // ============ RENDER ============
+
+  if (isBlinkClassic) {
+    return (
+      <AppStyleCheck
+        state={state}
+        error={error}
+        balanceData={balanceData}
+        currentUrl={currentUrl}
+        onStart={startScanning}
+        onReset={reset}
+      />
+    )
+  }
 
   // Checking support
   if (state === State.CHECKING) {
@@ -518,5 +540,131 @@ export default function WebNFCBalanceCheck() {
         </p>
       </div>
     </div>
+  )
+}
+
+// ============================================================================
+// App style (Blink Dark / Blink Light)
+// ============================================================================
+
+function AppStyleCheck({
+  state,
+  error,
+  balanceData,
+  currentUrl,
+  onStart,
+  onReset,
+}: {
+  state: StateValue
+  error: string | null
+  balanceData: CardholderBalanceData | null
+  currentUrl: string
+  onStart: () => void
+  onReset: () => void
+}) {
+  if (state === State.CHECKING || state === State.LOADING) {
+    return (
+      <BalanceStateScreen icon={<Spinner size={48} />}>
+        <p className="text-bk-p2 text-bk-muted">
+          {state === State.CHECKING ? "Checking NFC support..." : "Loading balance..."}
+        </p>
+      </BalanceStateScreen>
+    )
+  }
+
+  if (state === State.NOT_SUPPORTED) {
+    return (
+      <BalanceStateScreen
+        icon={
+          <TintedIcon tone="accent" size={72}>
+            <MobileIcon size={36} />
+          </TintedIcon>
+        }
+        title="Android Chrome Required"
+        footer={
+          <InfoBox icon={<InfoIcon size={18} />}>
+            On iOS? Ask your card owner for a balance link.
+          </InfoBox>
+        }
+      >
+        <p className="text-bk-p2 text-bk-muted">
+          Web NFC is only supported in Chrome on Android devices. Scan the QR code below
+          to open this page on your Android phone.
+        </p>
+        {currentUrl && (
+          <div className="bg-white p-4 rounded-xl">
+            <QRCodeSVG value={currentUrl} size={180} level="M" includeMargin={false} />
+          </div>
+        )}
+        <p className="text-bk-p3 text-bk-muted">
+          Scan with your Android phone&apos;s camera
+        </p>
+      </BalanceStateScreen>
+    )
+  }
+
+  if (state === State.SUCCESS && balanceData) {
+    return (
+      <CardholderBalance
+        data={balanceData}
+        footer={<SecondaryButton onClick={onReset}>Check Another Card</SecondaryButton>}
+      />
+    )
+  }
+
+  if (state === State.ERROR) {
+    return (
+      <BalanceStateScreen
+        icon={
+          <TintedIcon tone="error" size={72}>
+            <WarningIcon size={36} />
+          </TintedIcon>
+        }
+        title="Something Went Wrong"
+        footer={<PrimaryButton onClick={onStart}>Try Again</PrimaryButton>}
+      >
+        <p className="text-bk-p2 text-bk-muted">{error}</p>
+      </BalanceStateScreen>
+    )
+  }
+
+  // Supported / Scanning
+  const scanning = state === State.SCANNING
+  return (
+    <BalanceStateScreen
+      icon={
+        <div className="relative w-32 h-32 mb-3 text-bk-accent">
+          <div
+            className={`absolute inset-0 rounded-full border-2 border-current ${scanning ? "opacity-50 animate-ping" : "opacity-30"}`}
+          />
+          <div
+            className={`absolute inset-4 rounded-full border-2 border-current ${scanning ? "opacity-80 animate-ping animation-delay-150" : "opacity-50"}`}
+          />
+          <div className="absolute inset-8 flex">
+            <TintedIcon tone="accent" size={64}>
+              <NfcIcon size={36} />
+            </TintedIcon>
+          </div>
+        </div>
+      }
+      title={scanning ? "Tap Your Card Now" : "Check Your Balance"}
+      footer={
+        <>
+          <p className="text-bk-p4 text-bk-muted text-center pb-2">
+            Works with any Boltcard linked to this service
+          </p>
+          {state === State.SUPPORTED && (
+            <PrimaryButton onClick={onStart}>Start NFC Scan</PrimaryButton>
+          )}
+          {scanning && <SecondaryButton onClick={onReset}>Cancel</SecondaryButton>}
+        </>
+      }
+    >
+      <p className="text-bk-p2 text-bk-muted">
+        {scanning
+          ? "Hold your Boltcard against the back of your phone"
+          : "Tap the button below, then tap your Boltcard on your phone to see your balance"}
+      </p>
+    </BalanceStateScreen>
   )
 }

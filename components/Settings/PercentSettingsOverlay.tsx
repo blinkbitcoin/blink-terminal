@@ -2,6 +2,9 @@
  * PercentSettingsOverlay - Menu for Tip % and Commission % sub-settings
  * Extracted from Dashboard.js
  */
+import { useTheme } from "../../lib/hooks/useTheme"
+import { Card, Screen, ScreenHeader } from "../ui/AppStyle"
+import { CaretRightIcon, PercentIcon, VoucherIcon } from "../ui/icons"
 
 interface TipProfile {
   id: string
@@ -38,6 +41,79 @@ export default function PercentSettingsOverlay({
   getSubmenuHeaderClasses,
   getSelectionTileClasses,
 }: PercentSettingsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  if (isBlinkClassic) {
+    const rowClass =
+      "w-full flex items-center gap-3 min-h-[52px] py-[14px] text-left transition-colors active:bg-bk-pressed disabled:opacity-40 disabled:cursor-not-allowed"
+    return (
+      <Screen
+        header={
+          <ScreenHeader title="% Settings" onBack={() => setShowPercentSettings(false)} />
+        }
+        bodyClassName="pt-2"
+      >
+        <div style={{ fontFamily: "'Source Sans Pro', sans-serif" }}>
+          <Card>
+            {/* Tip % Settings - disabled for self-custodial (Spark) receive
+                wallets (tips can't be forwarded). */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isSparkLnAddress) return
+                setShowPercentSettings(false)
+                setShowTipProfileSettings(true)
+              }}
+              disabled={isSparkLnAddress}
+              aria-disabled={isSparkLnAddress}
+              className={rowClass}
+            >
+              <PercentIcon size={24} className="shrink-0 text-bk-text" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-bk-p2 text-bk-text">Tip % Settings</span>
+                <span className="block text-bk-p4 text-bk-muted">
+                  {isSparkLnAddress
+                    ? "Not available for self-custodial Lightning address wallets"
+                    : "Configure tip percentages for POS payments"}
+                </span>
+              </span>
+              <span className="shrink-0 text-bk-p3 text-bk-muted">
+                {activeTipProfile?.name || "Custom"}
+              </span>
+              {!isSparkLnAddress && (
+                <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+              )}
+            </button>
+
+            {/* Commission % Settings */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowPercentSettings(false)
+                setShowCommissionSettings(true)
+              }}
+              className={rowClass}
+            >
+              <VoucherIcon size={24} className="shrink-0 text-bk-text" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-bk-p2 text-bk-text">
+                  Commission % Settings
+                </span>
+                <span className="block text-bk-p4 text-bk-muted">
+                  Configure commission for voucher creation
+                </span>
+              </span>
+              <span className="shrink-0 max-w-[40%] truncate text-bk-p3 text-bk-muted">
+                {commissionEnabled ? `${commissionPresets.join("%, ")}%` : "Disabled"}
+              </span>
+              <CaretRightIcon size={16} className="shrink-0 text-bk-accent" />
+            </button>
+          </Card>
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

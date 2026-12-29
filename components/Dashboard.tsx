@@ -853,6 +853,13 @@ export default function Dashboard() {
           voucherWallet={voucherWallet}
           sideMenuOpen={sideMenuOpen}
           setSideMenuOpen={setSideMenuOpen}
+          accountName={
+            activeNWC
+              ? activeNWC.label
+              : activeNpubCashWallet
+                ? activeNpubCashWallet.label || activeNpubCashWallet.lightningAddress
+                : activeBlinkAccount?.label || activeBlinkAccount?.username
+          }
         />
       )}
 
@@ -1310,7 +1317,20 @@ export default function Dashboard() {
       )}
 
       <main
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mobile-content ${isFixedView ? "h-[calc(100dvh-80px)] overflow-hidden py-2" : "py-6"}`}
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mobile-content ${
+          isFixedView
+            ? isBlinkClassic
+              ? // App-style top bar: 100px, or 138px with the voucher pill row;
+                // none while an invoice or voucher QR is on screen. A column,
+                // so the status line and the view share the height.
+                showingInvoice || showingVoucherQR
+                ? "h-[100dvh] overflow-hidden py-2 flex flex-col"
+                : voucherWallet
+                  ? "h-[calc(100dvh-138px)] overflow-hidden py-2 flex flex-col"
+                  : "h-[calc(100dvh-100px)] overflow-hidden py-2 flex flex-col"
+              : "h-[calc(100dvh-80px)] overflow-hidden py-2"
+            : "py-6"
+        }`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}

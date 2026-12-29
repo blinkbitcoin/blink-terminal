@@ -29,6 +29,7 @@ import PublicPOSSoundOverlay from "./PublicPOS/PublicPOSSoundOverlay"
 import PublicPOSThemeCycleOverlay from "./PublicPOS/PublicPOSThemeCycleOverlay"
 import PublicPOSValidationOverlay from "./PublicPOS/PublicPOSValidationOverlay"
 import StagingBanner from "./StagingBanner"
+import AppTopBar from "./ui/AppTopBar"
 
 /**
  * PublicPOSDashboard - Public-facing POS for any Blink username
@@ -73,8 +74,7 @@ export default function PublicPOSDashboard({
   } = usePublicPOSValidation({ username })
 
   // Helper functions for consistent theme styling across all menus/submenus
-  const _isBlinkClassic =
-    theme === "blink-classic-dark" || theme === "blink-classic-light"
+  const isBlinkClassic = theme === "blink-classic-dark" || theme === "blink-classic-light"
 
   // Menu tile styling (for main menu items)
   const getMenuTileClasses = (): string => {
@@ -291,7 +291,7 @@ export default function PublicPOSDashboard({
 
   return (
     <div
-      className={`bg-white dark:bg-black ${isFixedView ? "h-screen overflow-hidden fixed inset-0" : "min-h-screen"}`}
+      className={`${isBlinkClassic ? "bg-bk-bg" : "bg-white dark:bg-black"} ${isFixedView ? "h-screen overflow-hidden fixed inset-0" : "min-h-screen"}`}
     >
       {/* Staging Banner */}
       <StagingBanner />
@@ -303,10 +303,37 @@ export default function PublicPOSDashboard({
         darkMode={darkMode}
       />
 
+      {/* App-style top bar (Blink themes) - Hidden when showing invoice */}
+      {!showingInvoice && isBlinkClassic && (
+        <AppTopBar
+          accountName={username}
+          onCycleTheme={cycleEnabledThemes}
+          onOpenMenu={() => setSideMenuOpen(!sideMenuOpen)}
+          pills={[
+            {
+              key: "pos",
+              label: "Point of sale",
+              ariaLabel: "POS",
+              active: currentView === "pos",
+              onClick: () => handleViewTransition("pos"),
+              disabled: isViewTransitioning,
+            },
+            {
+              key: "cart",
+              label: "Item cart",
+              ariaLabel: "Cart",
+              active: currentView === "cart",
+              onClick: () => handleViewTransition("cart"),
+              disabled: isViewTransitioning,
+            },
+          ]}
+        />
+      )}
+
       {/* Header - Hidden when showing invoice */}
-      {!showingInvoice && (
+      {!showingInvoice && !isBlinkClassic && (
         <header
-          className={`${theme === "blink-classic-dark" ? "bg-black" : "bg-gray-50 dark:bg-blink-dark"} shadow dark:shadow-black sticky top-0 z-40`}
+          className={`bg-gray-50 dark:bg-blink-dark shadow dark:shadow-black sticky top-0 z-40`}
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between py-4">
@@ -316,16 +343,16 @@ export default function PublicPOSDashboard({
                 className="flex items-center focus:outline-none"
                 aria-label="Cycle theme"
               >
-                {/* For Blink Classic Dark, header is black so show dark logo */}
+                {/* Retro themes only (Blink themes use AppTopBar above) */}
                 <img
                   src="/logos/blink-icon-light.svg"
                   alt="Blink"
-                  className={`h-12 w-12 ${theme === "light" || theme === "blink-classic-light" ? "block" : "hidden"}`}
+                  className={`h-12 w-12 ${theme === "light" ? "block" : "hidden"}`}
                 />
                 <img
                   src="/logos/blink-icon-dark.svg"
                   alt="Blink"
-                  className={`h-12 w-12 ${theme === "light" || theme === "blink-classic-light" ? "hidden" : "block"}`}
+                  className={`h-12 w-12 ${theme === "light" ? "hidden" : "block"}`}
                 />
               </button>
 
@@ -483,13 +510,23 @@ export default function PublicPOSDashboard({
 
       {/* Main Content */}
       <main
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mobile-content ${isFixedView ? "h-[calc(100dvh-80px)] overflow-hidden py-2" : "py-6"}`}
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mobile-content ${
+          isFixedView
+            ? isBlinkClassic
+              ? showingInvoice
+                ? // The invoice screen has no top bar: use the full height so
+                  // Cancel sits at the bottom of the screen.
+                  "h-[100dvh] overflow-hidden py-2"
+                : "h-[calc(100dvh-100px)] overflow-hidden py-2"
+              : "h-[calc(100dvh-80px)] overflow-hidden py-2"
+            : "py-6"
+        }`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
         {/* Spacer - Fixed height to prevent numpad jumping when switching views */}
-        {!showingInvoice && (
+        {!showingInvoice && !isBlinkClassic && (
           <div className="h-16 mb-2 flex flex-col justify-center bg-white dark:bg-black">
             {/* Owner Display Row - 3-column layout: Owner | View Label | Spacer */}
             <div className="flex items-center justify-between">
@@ -543,7 +580,13 @@ export default function PublicPOSDashboard({
 
         {/* Conditional Content Based on Current View */}
         {currentView === "cart" ? (
-          <div className="h-[calc(100dvh-160px)] min-h-[400px]">
+          <div
+            className={
+              isBlinkClassic
+                ? "h-[calc(100dvh-116px)] min-h-[400px]"
+                : "h-[calc(100dvh-160px)] min-h-[400px]"
+            }
+          >
             <ItemCart
               ref={cartRef}
               displayCurrency={displayCurrency}

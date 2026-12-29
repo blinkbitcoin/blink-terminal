@@ -11,7 +11,29 @@
  */
 
 import { QRCodeSVG } from "qrcode.react"
-import { useState } from "react"
+import React, { useState } from "react"
+
+import { useTheme } from "../../lib/hooks/useTheme"
+import {
+  Card,
+  Chip,
+  Row,
+  Screen,
+  ScreenHeader,
+  SectionLabel,
+  Spinner,
+  StatusPill,
+} from "../ui/AppStyle"
+import {
+  CheckCircleIcon,
+  CopyIcon,
+  InfoIcon,
+  LightningIcon,
+  ReceiveIcon,
+  ReplaceIcon,
+  SendIcon,
+  WarningIcon,
+} from "../ui/icons"
 
 // ============================================================================
 // Types & Interfaces
@@ -60,6 +82,8 @@ interface CardholderBalanceProps {
   data?: CardholderBalanceData | null
   error?: string | null
   loading?: boolean
+  /** Pinned bottom action (Blink themes only), e.g. "Check Another Card". */
+  footer?: React.ReactNode
 }
 
 // ============================================================================
@@ -140,7 +164,9 @@ export default function CardholderBalance({
   data,
   error,
   loading,
+  footer,
 }: CardholderBalanceProps) {
+  const { isBlinkClassic } = useTheme()
   const [copied, setCopied] = useState(false)
 
   /**
@@ -154,6 +180,19 @@ export default function CardholderBalance({
     } catch (err: unknown) {
       console.error("Failed to copy:", err)
     }
+  }
+
+  if (isBlinkClassic) {
+    return (
+      <AppStyleBalance
+        data={data}
+        error={error}
+        loading={loading}
+        footer={footer}
+        copied={copied}
+        onCopy={handleCopyLnurl}
+      />
+    )
   }
 
   // Loading state
@@ -407,5 +446,295 @@ export default function CardholderBalance({
         <p className="text-gray-700 text-xs mt-2">Powered by Blink</p>
       </div>
     </div>
+  )
+}
+
+// ============================================================================
+// App style (Blink Dark / Blink Light)
+// ============================================================================
+
+type Tone = "accent" | "success" | "error" | "muted"
+
+const TONE_TEXT: Record<Tone, string> = {
+  accent: "text-bk-accent",
+  success: "text-bk-success",
+  error: "text-bk-error",
+  muted: "text-bk-muted",
+}
+
+/** Icon in a circle tinted with its own colour at 20%. */
+export function TintedIcon({
+  tone,
+  size,
+  children,
+}: {
+  tone: Tone
+  size: number
+  children: React.ReactNode
+}) {
+  return (
+    <span
+      className={`relative shrink-0 rounded-full flex items-center justify-center ${TONE_TEXT[tone]}`}
+      style={{ width: size, height: size }}
+    >
+      <span className="absolute inset-0 rounded-full bg-current opacity-20" />
+      <span className="relative flex">{children}</span>
+    </span>
+  )
+}
+
+/** Tone and glyph for a transaction row in the Blink themes. */
+function appTxStyle(type?: string): { tone: Tone; icon: React.ReactNode } {
+  switch (type?.toUpperCase()) {
+    case "TOPUP":
+      return { tone: "success", icon: <ReceiveIcon size={18} /> }
+    case "WITHDRAW":
+      return { tone: "error", icon: <SendIcon size={18} /> }
+    case "ADJUST":
+      return { tone: "accent", icon: <ReplaceIcon size={18} /> }
+    default:
+      return { tone: "muted", icon: <span aria-hidden="true">{"•"}</span> }
+  }
+}
+
+/**
+ * Full-screen centred state (loading, error, NFC prompts) for the public
+ * balance pages in the Blink themes. Actions sit in the pinned footer.
+ */
+export function BalanceStateScreen({
+  icon,
+  title,
+  children,
+  footer,
+}: {
+  icon?: React.ReactNode
+  title?: React.ReactNode
+  children?: React.ReactNode
+  footer?: React.ReactNode
+}) {
+  return (
+    <Screen footer={footer} bodyClassName="flex flex-col justify-center pt-6">
+      <div className="flex flex-col items-center text-center gap-3">
+        {icon}
+        {title && <h1 className="text-bk-h1 font-bold text-bk-text">{title}</h1>}
+        {children}
+      </div>
+    </Screen>
+  )
+}
+
+function AppStyleBalance({
+  data,
+  error,
+  loading,
+  footer,
+  copied,
+  onCopy,
+}: {
+  data?: CardholderBalanceData | null
+  error?: string | null
+  loading?: boolean
+  footer?: React.ReactNode
+  copied: boolean
+  onCopy: (lnurl: string) => Promise<void>
+}) {
+  if (loading) {
+    return (
+      <BalanceStateScreen icon={<Spinner size={48} />}>
+        <p className="text-bk-p2 text-bk-muted">Loading card balance...</p>
+      </BalanceStateScreen>
+    )
+  }
+
+  if (error) {
+    return (
+      <BalanceStateScreen
+        icon={
+          <TintedIcon tone="error" size={72}>
+            <WarningIcon size={36} />
+          </TintedIcon>
+        }
+        title="Unable to Load Balance"
+        footer={footer}
+      >
+        <p className="text-bk-p2 text-bk-muted">{error}</p>
+        <p className="text-bk-p3 text-bk-muted">Tap your card again to retry</p>
+      </BalanceStateScreen>
+    )
+  }
+
+  if (!data?.card) {
+    return (
+      <BalanceStateScreen
+        icon={
+          <TintedIcon tone="accent" size={72}>
+            <InfoIcon size={36} />
+          </TintedIcon>
+        }
+        title="Card Not Found"
+        footer={footer}
+      >
+        <p className="text-bk-p2 text-bk-muted">
+          This card could not be loaded. Please tap again.
+        </p>
+      </BalanceStateScreen>
+    )
+  }
+
+  const { card, transactions, topUp } = data
+  const isUSD = card.currency === "USD"
+  const unit = isUSD ? "" : " sats"
+  const dailyPercentUsed = card.dailyLimit
+    ? Math.min(100, Math.round((card.dailySpent / card.dailyLimit) * 100))
+    : 0
+  const barTone =
+    dailyPercentUsed > 90
+      ? "bg-bk-error"
+      : dailyPercentUsed > 70
+        ? "bg-bk-warning"
+        : "bg-bk-success"
+
+  return (
+    <Screen
+      header={
+        <ScreenHeader
+          title={card.name}
+          trailing={
+            <StatusPill tone={card.status === "ACTIVE" ? "success" : "warning"}>
+              {card.status}
+            </StatusPill>
+          }
+        />
+      }
+      footer={footer}
+    >
+      <div className="flex flex-col gap-3">
+        {/* Balance */}
+        <div className="text-center py-2">
+          <p className="text-bk-p3 text-bk-muted">Available Balance</p>
+          <p className="text-[48px] leading-[56px] font-bold text-bk-text">
+            {card.displayBalance}
+          </p>
+        </div>
+
+        {/* Daily limit */}
+        {card.dailyLimit ? (
+          <div className="bg-bk-surface rounded-xl p-[14px] flex flex-col gap-2">
+            <div className="flex justify-between gap-3 text-bk-p3">
+              <span className="text-bk-text">Daily Limit</span>
+              <span className="text-bk-text font-bold">
+                {isUSD
+                  ? `$${(card.dailySpent / 100).toFixed(2)} / $${(card.dailyLimit / 100).toFixed(2)}`
+                  : `${card.dailySpent.toLocaleString()} / ${card.dailyLimit.toLocaleString()}${unit}`}
+              </span>
+            </div>
+            <div className="h-2 bg-bk-neutral rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${barTone}`}
+                style={{ width: `${dailyPercentUsed}%` }}
+              />
+            </div>
+            <p className="text-bk-p4 text-bk-muted text-right">
+              {isUSD
+                ? `$${((card.dailyRemaining ?? 0) / 100).toFixed(2)} remaining`
+                : `${(card.dailyRemaining ?? 0).toLocaleString()}${unit} remaining`}
+            </p>
+          </div>
+        ) : null}
+
+        {/* Top up */}
+        <div>
+          <SectionLabel>Top Up Card</SectionLabel>
+          {topUp?.lnurl ? (
+            <div className="flex flex-col items-center gap-3">
+              <div className="bg-white p-4 rounded-xl">
+                <QRCodeSVG
+                  value={topUp.lnurl}
+                  size={180}
+                  level="M"
+                  includeMargin={false}
+                />
+              </div>
+              <p className="text-bk-p3 text-bk-muted text-center">
+                Scan with any Lightning wallet to add funds
+              </p>
+              <div className="flex gap-2">
+                <Chip
+                  onClick={() => onCopy(topUp.lnurl)}
+                  className={copied ? "!bg-bk-success !text-white" : undefined}
+                >
+                  {copied ? (
+                    <>
+                      <CheckCircleIcon size={16} />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <CopyIcon size={16} />
+                      Copy
+                    </>
+                  )}
+                </Chip>
+                <a
+                  href={`lightning:${topUp.lnurl}`}
+                  className="h-[30px] px-4 rounded-full bg-bk-accent text-black text-bk-p3 font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:opacity-80"
+                >
+                  <LightningIcon size={16} />
+                  Open Wallet
+                </a>
+              </div>
+            </div>
+          ) : (
+            <p className="text-bk-p3 text-bk-muted text-center">Top-up not available</p>
+          )}
+        </div>
+
+        {/* Recent activity */}
+        <div>
+          <SectionLabel>Recent Activity</SectionLabel>
+          {transactions && transactions.length > 0 ? (
+            <Card>
+              {transactions.map((tx, index) => {
+                const style = appTxStyle(tx.type)
+                return (
+                  <Row
+                    key={index}
+                    icon={
+                      <TintedIcon tone={style.tone} size={36}>
+                        {style.icon}
+                      </TintedIcon>
+                    }
+                    title={
+                      tx.type === "TOPUP"
+                        ? "Top Up"
+                        : tx.type === "WITHDRAW"
+                          ? "Payment"
+                          : tx.type || "Transaction"
+                    }
+                    subtitle={formatTimestamp(tx.createdAt)}
+                    value={
+                      <span className={`font-bold ${TONE_TEXT[style.tone]}`}>
+                        {formatTxAmount(tx.amount, card.currency, tx.type)}
+                      </span>
+                    }
+                  />
+                )
+              })}
+            </Card>
+          ) : (
+            <p className="text-bk-p3 text-bk-muted text-center py-6">
+              No transactions yet
+            </p>
+          )}
+        </div>
+
+        <div className="text-center py-2">
+          <p className="text-bk-p4 text-bk-muted">
+            Tap your card again to refresh balance
+          </p>
+          <p className="text-bk-p4 text-bk-muted mt-1">Powered by Blink</p>
+        </div>
+      </div>
+    </Screen>
   )
 }

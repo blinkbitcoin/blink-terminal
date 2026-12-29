@@ -31,6 +31,18 @@ import {
 
 import { DEFAULT_EXPIRY, getExpiryOption } from "./ExpirySelector"
 import Numpad from "./Numpad"
+import {
+  Card,
+  ErrorBox,
+  InfoBox,
+  PrimaryButton,
+  Row,
+  SecondaryButton,
+  SectionLabel,
+  SelectTile,
+  Spinner,
+} from "./ui/AppStyle"
+import { DocumentIcon, PlusIcon, PrinterIcon, WarningIcon } from "./ui/icons"
 
 // =============================================================================
 // Types & Interfaces
@@ -356,6 +368,10 @@ const MultiVoucher = forwardRef<MultiVoucherHandle, MultiVoucherProps>(
       return getCurrencyById(displayCurrency, currencies)
     }
 
+    // Blink themes (Blink Dark / Blink Light) use the app-style screens below.
+    const isBlinkClassic =
+      theme === "blink-classic-dark" || theme === "blink-classic-light"
+
     // Helper function to get dynamic font size (same as Single Voucher)
     // Returns mobile size + desktop size (20% larger on desktop via md: breakpoint)
     // Considers BOTH numeric digits AND total display length to prevent overflow
@@ -391,6 +407,10 @@ const MultiVoucher = forwardRef<MultiVoucherHandle, MultiVoucherProps>(
 
       // Use the SMALLER size to prevent overflow
       const finalSize = Math.min(sizeFromNumeric, sizeFromTotal)
+
+      // Blink themes: the amount is the hero (80px bold), as on the POS.
+      if (isBlinkClassic && finalSize === 7)
+        return totalLength <= 8 ? "text-bk-amount" : "text-7xl"
 
       // Map size number to Tailwind classes
       const sizeClasses: Record<number, string> = {
@@ -1610,7 +1630,374 @@ const MultiVoucher = forwardRef<MultiVoucherHandle, MultiVoucherProps>(
       </div>
     )
 
+    // ─── App style (Blink themes) ─────────────────────────────────────
+    // Same steps, state and handlers as the retro screens above; only the
+    // presentation differs (Figma "Multi-voucher").
+
+    const commissionTileClass = (selected: boolean, tone: "text" | "error" | "accent") =>
+      `col-span-2 h-16 md:h-20 rounded-xl border text-lg md:text-xl transition-colors ${
+        tone === "error"
+          ? "text-bk-error"
+          : tone === "accent"
+            ? "text-bk-accent"
+            : "text-bk-text"
+      } ${
+        selected
+          ? `bg-bk-surface font-bold ring-2 ${tone === "error" ? "border-bk-error ring-bk-error" : "border-bk-accent ring-bk-accent"}`
+          : "bg-transparent border-bk-neutral active:bg-bk-pressed"
+      }`
+
+    const renderAmountStepApp = (): ReactElement => (
+      <div
+        className="h-full flex flex-col bg-bk-bg relative"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <div className="flex-1 min-h-0 flex flex-col justify-center px-4">
+          <div className="text-center">
+            <div
+              className={`font-inter-tight font-bold text-bk-text min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${getDynamicFontSize(
+                formatDisplayAmount(amount || "0", displayCurrency),
+              )}`}
+              style={{ wordBreak: "keep-all", overflowWrap: "normal" }}
+            >
+              <div className="max-w-full">
+                {amount === "0" || amount === "0."
+                  ? isBitcoinCurrency(displayCurrency) ||
+                    getCurrentCurrency()?.fractionDigits === 0
+                    ? "0"
+                    : getCurrentCurrency()?.symbol + "0."
+                  : renderStyledAmount(amount || "0", displayCurrency)}
+              </div>
+            </div>
+            <div className="text-bk-p1 text-bk-muted mt-0.5">
+              <div className="mb-1 min-h-[20px] max-w-full overflow-x-auto px-2">
+                {!isBitcoinCurrency(displayCurrency)
+                  ? `${getSatsEquivalent(parseFloat(amount) || 0)} sats`
+                  : null}
+              </div>
+            </div>
+            {/* Always reserve space for balance warning to prevent numpad layout shift */}
+            <div className="min-h-[20px]">
+              {isBalanceExceeded() && walletBalance !== null && (
+                <div className="text-bk-p3 text-bk-error font-bold">
+                  Total exceeds wallet balance
+                </div>
+              )}
+            </div>
+            {error && <ErrorBox className="mt-2 text-center">{error}</ErrorBox>}
+          </div>
+        </div>
+
+        <div className="shrink-0 px-[15px] pt-[10px] relative">
+          <Numpad
+            theme={theme}
+            layout={numpadLayout}
+            onDigitPress={handleDigitPress}
+            onClear={handleClear}
+            onBackspace={handleBackspace}
+            onOkPress={handleOkPress}
+            okDisabled={!isValidAmount() || isBalanceExceeded()}
+            okLabel="OK"
+            decimalDisabled={
+              isBitcoinCurrency(displayCurrency) ||
+              getCurrentCurrency()?.fractionDigits === 0
+            }
+            accentColor="purple"
+            showPlus={false}
+            showCurrencyToggle={!!onVoucherCurrencyToggle}
+            voucherCurrencyMode={voucherCurrencyMode}
+            onCurrencyToggle={onVoucherCurrencyToggle}
+          />
+        </div>
+
+        {/* Commission Selection Overlay */}
+        {showCommissionDialog &&
+          (() => {
+            const totalOptions = commissionPresets.length + 2
+            const cancelIndex = totalOptions - 2
+            const noCommissionIndex = totalOptions - 1
+
+            return (
+              <div className="absolute inset-0 bg-bk-bg z-30 pt-24 px-4">
+                <div className="grid grid-cols-4 gap-3 max-w-sm md:max-w-md mx-auto">
+                  <h3 className="col-span-4 text-bk-h1 font-bold mb-2 text-center text-bk-text">
+                    Commission Options
+                  </h3>
+
+                  {commissionPresets.map((percent, index) => (
+                    <button
+                      key={percent}
+                      onClick={() => setPendingCommissionSelection(percent)}
+                      className={commissionTileClass(
+                        commissionOptionIndex === index,
+                        "text",
+                      )}
+                    >
+                      {percent}%
+                      <div className="text-sm md:text-base text-bk-muted">
+                        -
+                        {formatDisplayAmount(
+                          calculateCommissionAmount(parseFloat(amount) || 0, percent),
+                          displayCurrency,
+                        )}
+                      </div>
+                    </button>
+                  ))}
+
+                  {commissionPresets.length % 2 === 1 && (
+                    <div className="col-span-2"></div>
+                  )}
+
+                  <button
+                    onClick={() => {
+                      if (onInternalTransition) onInternalTransition()
+                      setShowCommissionDialog(false)
+                    }}
+                    className={commissionTileClass(
+                      commissionOptionIndex === cancelIndex,
+                      "error",
+                    )}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => setPendingCommissionSelection(0)}
+                    className={commissionTileClass(
+                      commissionOptionIndex === noCommissionIndex,
+                      "accent",
+                    )}
+                  >
+                    No Commission
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
+      </div>
+    )
+
+    const renderConfigStepApp = (): ReactElement => (
+      <div
+        className="h-full flex flex-col bg-bk-bg"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="text-center pt-2 pb-4">
+            <div className="text-[40px] leading-none font-bold text-bk-text">
+              {formatDisplayAmount(amount, displayCurrency)}
+            </div>
+            {selectedCommissionPercent > 0 && (
+              <div className="text-bk-p3 text-bk-muted mt-1">
+                ({selectedCommissionPercent}% commission)
+              </div>
+            )}
+            <div className="text-bk-p3 text-bk-muted mt-1">
+              Configure your voucher batch
+            </div>
+          </div>
+
+          {/* Quantity Selector */}
+          <SectionLabel className="text-center">Number of Vouchers</SectionLabel>
+          <Card divided={false} className="py-4 mb-5">
+            <div className="flex items-center justify-center gap-6">
+              <button
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                className="w-12 h-12 rounded-full bg-bk-pressed text-bk-accent text-2xl font-bold active:opacity-70"
+              >
+                -
+              </button>
+              <div className="w-16 text-center text-[40px] leading-none font-bold text-bk-text">
+                {quantity}
+              </div>
+              <button
+                onClick={() => setQuantity(Math.min(24, quantity + 1))}
+                className="w-12 h-12 rounded-full bg-bk-pressed text-bk-accent text-2xl font-bold active:opacity-70"
+              >
+                +
+              </button>
+            </div>
+            <div className="text-center mt-3 text-bk-p3 text-bk-muted">
+              Total: {formatDisplayAmount(parseFloat(amount) * quantity, displayCurrency)}
+            </div>
+          </Card>
+
+          {/* Grid Size Selector */}
+          <SectionLabel>Grid Layout (vouchers per page)</SectionLabel>
+          <div className="grid grid-cols-2 gap-2 mb-5">
+            {GRID_OPTIONS.map((option) => (
+              <SelectTile
+                key={option.id}
+                selected={gridSize === option.id}
+                onClick={() => setGridSize(option.id)}
+                title={option.label}
+                subtitle={option.description}
+              />
+            ))}
+          </div>
+
+          {/* Summary */}
+          <SectionLabel>Summary</SectionLabel>
+          <Card className="mb-4">
+            <Row title="Vouchers:" value={quantity} className="min-h-0 py-2.5" />
+            <Row
+              title="Amount each:"
+              value={formatDisplayAmount(amount, displayCurrency)}
+              className="min-h-0 py-2.5"
+            />
+            <Row
+              title="Total:"
+              value={formatDisplayAmount(parseFloat(amount) * quantity, displayCurrency)}
+              className="min-h-0 py-2.5"
+            />
+            <Row
+              title="Expiry:"
+              value={getExpiryOption(selectedExpiry)?.label || selectedExpiry}
+              className="min-h-0 py-2.5"
+            />
+            <Row
+              title="Pages:"
+              value={Math.ceil(
+                quantity / (GRID_OPTIONS.find((g) => g.id === gridSize)?.perPage || 4),
+              )}
+              className="min-h-0 py-2.5"
+            />
+          </Card>
+
+          {error && <ErrorBox className="mb-4">{error}</ErrorBox>}
+        </div>
+
+        {/* Action Buttons (pinned to the bottom) */}
+        <div className="shrink-0 px-4 pb-4 pt-2 flex flex-col gap-1">
+          {/* Batch vouchers are only usable via the (disabled) PDF route. */}
+          {!isVoucherPdfEnabled() && (
+            <InfoBox
+              icon={<WarningIcon size={20} className="text-bk-warning" />}
+              className="mb-2"
+            >
+              Batch voucher printing is temporarily unavailable.
+            </InfoBox>
+          )}
+          <PrimaryButton onClick={generateVouchers} disabled={!isVoucherPdfEnabled()}>
+            <PlusIcon size={20} />
+            Generate {quantity} Vouchers
+          </PrimaryButton>
+          <SecondaryButton onClick={handleClear}>Back</SecondaryButton>
+        </div>
+      </div>
+    )
+
+    const renderGeneratingStepApp = (): ReactElement => (
+      <div
+        className="h-full flex flex-col bg-bk-bg items-center justify-center gap-4"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <Spinner size={56} />
+        <div className="text-bk-h2 font-bold text-bk-text">Creating Vouchers...</div>
+        <div className="text-bk-p3 text-bk-muted">
+          {generatedVouchers.length} of {quantity} created
+        </div>
+      </div>
+    )
+
+    const renderPreviewStepApp = (): ReactElement => (
+      <div
+        className="h-full flex flex-col bg-bk-bg"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <div className="text-center px-4 pt-2 pb-4">
+          <div className="text-bk-h1 font-bold text-bk-text">
+            {generatedVouchers.length} Vouchers Created
+          </div>
+          <div className="text-bk-p3 text-bk-muted mt-1">
+            {formatDisplayAmount(amount, displayCurrency)} each
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="grid grid-cols-2 gap-3">
+            {generatedVouchers.map((voucher, index) => (
+              <div key={voucher.id} className="bg-bk-surface rounded-xl p-3">
+                <div className="flex items-baseline justify-between mb-2">
+                  <span className="text-bk-p4 text-bk-muted">#{index + 1}</span>
+                  <span className="text-bk-p3 font-bold text-bk-text">
+                    {voucher.amount} sats
+                  </span>
+                </div>
+                <div
+                  ref={(el: HTMLDivElement | null) => {
+                    qrRefs.current[index] = el
+                  }}
+                  className="flex justify-center bg-white rounded-lg p-2"
+                >
+                  <QRCode
+                    value={voucher.lnurl}
+                    size={80}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
+                  />
+                </div>
+                <div className="text-center mt-2 text-bk-p4 text-bk-muted font-mono">
+                  {voucher.id?.substring(0, 8)?.toUpperCase()}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Action Buttons (pinned to the bottom) */}
+        <div className="shrink-0 px-4 pb-4 pt-2 flex flex-col gap-1">
+          {error && <ErrorBox className="mb-2">{error}</ErrorBox>}
+          <PrimaryButton
+            onClick={printVouchers}
+            disabled={!isVoucherPdfEnabled() || printing || downloadingPdf}
+          >
+            {printing ? (
+              <>
+                <Spinner size={20} className="" />
+                Printing...
+              </>
+            ) : (
+              <>
+                <PrinterIcon size={20} />
+                Print
+              </>
+            )}
+          </PrimaryButton>
+          <SecondaryButton
+            onClick={downloadPdf}
+            disabled={!isVoucherPdfEnabled() || downloadingPdf || printing}
+          >
+            {downloadingPdf ? (
+              <>
+                <Spinner size={20} className="" />
+                PDF...
+              </>
+            ) : (
+              <>
+                <DocumentIcon size={20} />
+                Download
+              </>
+            )}
+          </SecondaryButton>
+          <SecondaryButton onClick={handleClear}>Create New Batch</SecondaryButton>
+        </div>
+      </div>
+    )
+
     // Main render
+    if (isBlinkClassic) {
+      switch (currentStep) {
+        case "config":
+          return renderConfigStepApp()
+        case "generating":
+          return renderGeneratingStepApp()
+        case "preview":
+          return renderPreviewStepApp()
+        default:
+          return renderAmountStepApp()
+      }
+    }
+
     switch (currentStep) {
       case "amount":
         return renderAmountStep()

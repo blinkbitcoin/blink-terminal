@@ -8,12 +8,32 @@
  * the enabled subset.
  */
 import { type Theme, THEME_ORDER, THEME_LABELS } from "../../lib/hooks/useTheme"
+import OptionListScreen from "../ui/OptionListScreen"
 
 const THEME_DESCRIPTIONS: Record<Theme, string> = {
   "blink-classic-dark": "Blink dark (default)",
   "blink-classic-light": "Blink light",
   "dark": "Retro terminal, dark",
   "light": "Retro terminal, light",
+}
+
+// 22px colour swatch per theme (background half / accent half).
+const THEME_SWATCH: Record<Theme, [string, string]> = {
+  "blink-classic-dark": ["#000000", "#FFAD0D"],
+  "blink-classic-light": ["#FFFFFF", "#FC5805"],
+  "dark": ["#000000", "#2563EB"],
+  "light": ["#FFFFFF", "#2563EB"],
+}
+
+function ThemeSwatch({ id }: { id: Theme }) {
+  const [bg, accent] = THEME_SWATCH[id]
+  return (
+    <span
+      className="block w-[22px] h-[22px] rounded-full border border-bk-neutral overflow-hidden"
+      style={{ background: `linear-gradient(135deg, ${bg} 50%, ${accent} 50%)` }}
+      aria-hidden="true"
+    />
+  )
 }
 
 interface ThemeCycleOverlayProps {
@@ -52,6 +72,37 @@ export default function ThemeCycleOverlay({
     // Select — add to the cycle AND apply immediately (live preview).
     setEnabledThemes([...enabledThemes, id])
     setTheme(id)
+  }
+
+  if (theme === "blink-classic-dark" || theme === "blink-classic-light") {
+    return (
+      <OptionListScreen
+        title="Theme"
+        onBack={() => setShowThemeCycle(false)}
+        intro="Tap the POS logo to cycle through the selected themes."
+        sections={[
+          {
+            key: "themes",
+            items: THEME_ORDER.map((id) => ({
+              key: id,
+              testId: `theme-option-${id}`,
+              leading: <ThemeSwatch id={id} />,
+              title: (
+                <>
+                  {THEME_LABELS[id]}
+                  {theme === id && (
+                    <span className="ml-2 text-bk-p4 text-bk-muted">(active)</span>
+                  )}
+                </>
+              ),
+              subtitle: THEME_DESCRIPTIONS[id],
+              selected: enabledThemes.includes(id),
+              onSelect: () => toggle(id),
+            })),
+          },
+        ]}
+      />
+    )
   }
 
   return (

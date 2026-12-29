@@ -9,6 +9,17 @@ import { useState } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
 import { formatBitcoinAmount, BitcoinFormatPreference } from "../../lib/number-format"
+import {
+  Card,
+  Chip,
+  ErrorBox,
+  PrimaryButton,
+  Row,
+  ScreenHeader,
+  Spinner,
+  StatusPill,
+} from "../ui/AppStyle"
+import { CardIcon, WalletIcon } from "../ui/icons"
 
 import { BoltcardRecord } from "./useBoltcards"
 
@@ -65,7 +76,7 @@ export default function BoltcardFundCard({
   exchangeRate = null,
   bitcoinFormat = "sats",
 }: BoltcardFundCardProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
   const [amount, setAmount] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -154,6 +165,147 @@ export default function BoltcardFundCard({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // ── App style (Blink Dark / Blink Light): full-height screen ─────
+  if (isBlinkClassic) {
+    const equivalentDisplay = getEquivalentDisplay()
+    return (
+      <div
+        className="fixed inset-0 z-[60] bg-bk-bg flex flex-col"
+        style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+      >
+        <ScreenHeader
+          title="Fund Card"
+          onBack={() => {
+            if (!submitting) onClose()
+          }}
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-4">
+          <div className="max-w-md mx-auto w-full">
+            {/* Card Info + Wallet Balance */}
+            <Card className="mb-5">
+              <Row
+                icon={<CardIcon size={20} />}
+                title={card.name || "Boltcard"}
+                trailing={<StatusPill tone="accent">{card.walletCurrency}</StatusPill>}
+              />
+              <Row
+                title="Current Balance"
+                titleClassName="text-bk-muted"
+                trailing={
+                  <span className="shrink-0 text-bk-p1 font-bold text-bk-text">
+                    {formatBalance(card.balance || 0, card.walletCurrency)}
+                  </span>
+                }
+              />
+              <Row
+                icon={<WalletIcon size={20} />}
+                title="Available in Sending Wallet"
+                trailing={
+                  <span className="shrink-0 text-bk-p2 font-bold text-bk-text">
+                    {formatBalance(maxAmount, card.walletCurrency, bitcoinFormat)}
+                  </span>
+                }
+              />
+            </Card>
+
+            {/* Amount Input */}
+            <label className="block text-bk-p3 text-bk-muted mb-2">
+              Amount to Fund {isBTC ? "(sats)" : "(USD)"}
+            </label>
+            <div className="relative">
+              <input
+                type={isBTC ? "number" : "text"}
+                value={amount}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                  setAmount(e.target.value)
+                  setError(null)
+                }}
+                placeholder={isBTC ? "0" : "0.00"}
+                min="0"
+                step={isBTC ? "1" : "0.01"}
+                disabled={submitting}
+                className="w-full h-[56px] pl-[14px] pr-20 rounded-xl bg-bk-surface text-bk-h2 font-bold text-bk-text placeholder:text-bk-muted border border-transparent focus:border-bk-accent focus:outline-none disabled:opacity-40"
+              />
+              <Chip
+                onClick={handleMax}
+                disabled={submitting || maxAmount === 0}
+                className="absolute right-3 top-1/2 -translate-y-1/2"
+              >
+                MAX
+              </Chip>
+            </div>
+
+            {/* Equivalent value display */}
+            {equivalentDisplay && (
+              <p className="text-bk-p4 text-bk-muted mt-2">{equivalentDisplay}</p>
+            )}
+
+            {/* Quick Amount Buttons */}
+            <div className="grid grid-cols-5 gap-2 mt-4 mb-5">
+              {quickAmounts.map((quickAmount) => {
+                const displayAmount = isBTC
+                  ? `${(quickAmount / 1000).toFixed(quickAmount >= 1000 ? 0 : 1)}k`
+                  : `$${(quickAmount / 100).toFixed(0)}`
+                const isDisabled = quickAmount > maxAmount
+
+                return (
+                  <button
+                    key={quickAmount}
+                    onClick={() => handleQuickAmount(quickAmount)}
+                    disabled={submitting || isDisabled}
+                    className="h-[36px] rounded-full bg-bk-surface text-bk-text text-bk-p3 font-bold transition-colors active:bg-bk-pressed disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {displayAmount}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* New Balance Preview */}
+            {parsedAmount > 0 && (
+              <Card>
+                <Row
+                  title="New Card Balance"
+                  titleClassName="text-bk-success"
+                  trailing={
+                    <span className="shrink-0 text-bk-p1 font-bold text-bk-success">
+                      {formatBalance(
+                        (card.balance || 0) + parsedAmount,
+                        card.walletCurrency,
+                      )}
+                    </span>
+                  }
+                />
+              </Card>
+            )}
+          </div>
+        </div>
+
+        {/* Actions (pinned to the bottom) */}
+        <div className="shrink-0 px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+          <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+            {error && <ErrorBox className="mb-2">{error}</ErrorBox>}
+            <PrimaryButton onClick={handleSubmit} disabled={submitting || !isValidAmount}>
+              {submitting ? (
+                <>
+                  <Spinner size={20} className="" />
+                  Funding...
+                </>
+              ) : (
+                `Fund ${parsedAmount > 0 ? formatBalance(parsedAmount, card.walletCurrency) : "Card"}`
+              )}
+            </PrimaryButton>
+            <p className="text-bk-p4 text-bk-muted text-center pt-2">
+              Funds are allocated from your Sending Wallet to this card&apos;s spending
+              limit.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

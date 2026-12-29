@@ -24,6 +24,35 @@ module.exports = {
         // BC Light
         'blink-classic-border-light': '#E2E2E4',
         'blink-classic-hover-light': '#F2F2F4',
+        // App-style tokens (Blink library theme variables). Defined only under
+        // html.blink-classic-dark / html.blink-classic-light in globals.css.
+        bk: {
+          bg: 'var(--bk-bg)',
+          text: 'var(--bk-text)',
+          'text-2': 'var(--bk-text-2)',
+          muted: 'var(--bk-muted)',
+          accent: 'var(--bk-accent)',
+          'on-accent': 'var(--bk-on-accent)',
+          'on-bg': 'var(--bk-on-bg)',
+          surface: 'var(--bk-surface)',
+          pressed: 'var(--bk-pressed)',
+          neutral: 'var(--bk-neutral)',
+          success: 'var(--bk-success)',
+          error: 'var(--bk-error)',
+          warning: 'var(--bk-warning)',
+        },
+      },
+      fontSize: {
+        // App-style type scale (Blink library text styles): [size, line-height]
+        'bk-amount': ['80px', { lineHeight: '1' }],
+        'bk-h1': ['24px', { lineHeight: '32px' }],
+        'bk-h2': ['20px', { lineHeight: '24px' }],
+        'bk-p1': ['18px', { lineHeight: '24px' }],
+        'bk-p2': ['16px', { lineHeight: '24px' }],
+        'bk-p3': ['14px', { lineHeight: '18px' }],
+        'bk-p4': ['12px', { lineHeight: '18px' }],
+        'bk-key': ['28px', { lineHeight: '32px' }],
+        'bk-button': ['20px', { lineHeight: '24px' }],
       },
       animation: {
         'payment-pulse': 'payment-pulse 0.6s ease-in-out',

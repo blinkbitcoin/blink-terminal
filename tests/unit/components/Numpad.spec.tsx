@@ -1,9 +1,9 @@
 /**
- * Visual/design tests for the Numpad keypad (issue #44).
+ * Visual/design tests for the Numpad keypad.
  *
- * The Blink themes (blink-classic-*) render the main-app keypad design:
- * flat 1px-bordered keys, a 2px green (success) OK with 24px label, 28px
- * digits, and a primary-orange C/backspace (amber in dark, #FC5805 in light).
+ * The Blink themes (blink-classic-*) render the Blink app's POS keypad:
+ * 1px neutral-bordered keys, 28px digits, an accent C/backspace and a
+ * two-row OK, all coloured through the bk-* theme tokens.
  *
  * @jest-environment jsdom
  */
@@ -25,36 +25,43 @@ function renderNumpad(over: Partial<React.ComponentProps<typeof Numpad>> = {}) {
   )
 }
 
-describe("Numpad — Blink keypad design (#44)", () => {
-  it("blink-classic-dark: green 2px OK, 28px digits, amber C", () => {
+describe("Numpad — Blink app-style keypad", () => {
+  it("blink-classic-dark: neutral-bordered keys, 28px digits, accent C, two-row OK", () => {
     renderNumpad({ theme: "blink-classic-dark" })
 
     const ok = screen.getByTestId("generate-invoice")
-    expect(ok.className).toContain("border-2")
-    expect(ok.className).toContain("border-success")
-    expect(ok.className).toContain("text-success")
+    expect(ok.className).toContain("border-bk-neutral")
+    expect(ok.className).toContain("text-bk-on-bg")
     expect(ok.className).toContain("text-[24px]")
+    expect(ok.className).toContain("row-span-2")
 
     const digit = screen.getByTestId("numpad-1")
     expect(digit.className).toContain("text-[28px]")
+    expect(digit.className).toContain("border-bk-neutral")
+    expect(digit.className).toContain("active:bg-bk-pressed")
 
     const clear = screen.getByTestId("clear-button")
-    expect(clear.className).toContain("text-blink-classic-amber")
+    expect(clear.className).toContain("text-bk-accent")
   })
 
-  it("blink-classic-light: green 2px OK, primary-orange C/backspace", () => {
+  it("blink-classic-light: same token classes (the light values come from CSS variables)", () => {
     renderNumpad({ theme: "blink-classic-light" })
 
     const ok = screen.getByTestId("generate-invoice")
-    expect(ok.className).toContain("border-2")
-    expect(ok.className).toContain("border-success")
-    expect(ok.className).toContain("text-success")
+    expect(ok.className).toContain("border-bk-neutral")
 
     const clear = screen.getByTestId("clear-button")
-    expect(clear.className).toContain("text-blink-primary")
+    expect(clear.className).toContain("text-bk-accent")
 
     const backspace = screen.getByTestId("numpad-backspace")
-    expect(backspace.className).toContain("text-blink-primary")
+    expect(backspace.className).toContain("text-bk-accent")
+  })
+
+  it("dims OK when disabled", () => {
+    renderNumpad({ theme: "blink-classic-dark", okDisabled: true })
+    const ok = screen.getByTestId("generate-invoice")
+    expect(ok).toBeDisabled()
+    expect(ok.className).toContain("disabled:opacity-40")
   })
 
   it("respects the numpad layout preference (telephone puts 1-2-3 on top)", () => {

@@ -32,6 +32,18 @@ import {
 
 import { DEFAULT_EXPIRY } from "./ExpirySelector"
 import Numpad from "./Numpad"
+import {
+  Chip,
+  ErrorBox,
+  InfoBox,
+  PrimaryButton,
+  ScreenHeader,
+  SecondaryButton,
+  SelectTile,
+  Sheet,
+  Spinner,
+} from "./ui/AppStyle"
+import { BrushIcon, CopyIcon, DocumentIcon, PrinterIcon, SuccessIcon } from "./ui/icons"
 
 // =============================================================================
 // Types & Interfaces
@@ -190,20 +202,13 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
     // BC Theme helpers
     const isBlinkClassic =
       theme === "blink-classic-dark" || theme === "blink-classic-light"
-    const isBlinkClassicDark = theme === "blink-classic-dark"
-    const isBlinkClassicLight = theme === "blink-classic-light"
 
     // Get commission option button classes based on theme
     const getCommissionButtonClasses = (isSelected: boolean): string => {
-      if (isBlinkClassicDark) {
+      if (isBlinkClassic) {
         return isSelected
-          ? "bg-blink-classic-bg border border-blink-classic-amber text-white ring-2 ring-blink-classic-amber"
-          : "bg-transparent border border-blink-classic-border text-white hover:bg-blink-classic-bg hover:border-blink-classic-amber"
-      }
-      if (isBlinkClassicLight) {
-        return isSelected
-          ? "bg-blink-classic-hover-light border border-blink-classic-amber text-black ring-2 ring-blink-classic-amber"
-          : "bg-transparent border border-blink-classic-border-light text-black hover:bg-blink-classic-hover-light hover:border-blink-classic-amber"
+          ? "bg-bk-surface border border-bk-accent text-bk-text font-bold ring-2 ring-bk-accent"
+          : "bg-transparent border border-bk-neutral text-bk-text active:bg-bk-pressed"
       }
       // Standard themes - use original purple styling
       return isSelected
@@ -213,15 +218,10 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
 
     // Get cancel button classes (red in standard, themed in BC)
     const getCancelButtonClasses = (isSelected: boolean): string => {
-      if (isBlinkClassicDark) {
+      if (isBlinkClassic) {
         return isSelected
-          ? "bg-blink-classic-bg border border-red-500 text-red-400 ring-2 ring-red-500"
-          : "bg-transparent border border-blink-classic-border text-gray-400 hover:bg-blink-classic-bg hover:border-red-500 hover:text-red-400"
-      }
-      if (isBlinkClassicLight) {
-        return isSelected
-          ? "bg-red-50 border border-red-500 text-red-600 ring-2 ring-red-500"
-          : "bg-transparent border border-blink-classic-border-light text-gray-600 hover:bg-red-50 hover:border-red-500 hover:text-red-600"
+          ? "bg-bk-surface border border-bk-error text-bk-error font-bold ring-2 ring-bk-error"
+          : "bg-transparent border border-bk-neutral text-bk-error active:bg-bk-pressed"
       }
       // Standard themes
       return isSelected
@@ -231,15 +231,10 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
 
     // Get no commission/skip button classes (yellow in standard, themed in BC)
     const getNoCommissionButtonClasses = (isSelected: boolean): string => {
-      if (isBlinkClassicDark) {
+      if (isBlinkClassic) {
         return isSelected
-          ? "bg-blink-classic-bg border border-blink-classic-amber text-blink-classic-amber ring-2 ring-blink-classic-amber"
-          : "bg-transparent border border-blink-classic-border text-gray-400 hover:bg-blink-classic-bg hover:border-blink-classic-amber hover:text-blink-classic-amber"
-      }
-      if (isBlinkClassicLight) {
-        return isSelected
-          ? "bg-blink-classic-hover-light border border-blink-classic-amber text-amber-600 ring-2 ring-blink-classic-amber"
-          : "bg-transparent border border-blink-classic-border-light text-gray-600 hover:bg-blink-classic-hover-light hover:border-blink-classic-amber hover:text-amber-600"
+          ? "bg-bk-surface border border-bk-accent text-bk-accent font-bold ring-2 ring-bk-accent"
+          : "bg-transparent border border-bk-neutral text-bk-accent active:bg-bk-pressed"
       }
       // Standard themes
       return isSelected
@@ -249,15 +244,13 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
 
     // Get background for commission dialog overlay
     const getCommissionDialogBgClasses = (): string => {
-      if (isBlinkClassicDark) return "bg-black"
-      if (isBlinkClassicLight) return "bg-white"
+      if (isBlinkClassic) return "bg-bk-bg"
       return "bg-white dark:bg-black"
     }
 
     // Get text color classes
     const getCommissionDialogTextClasses = (): string => {
-      if (isBlinkClassicDark) return "text-white"
-      if (isBlinkClassicLight) return "text-black"
+      if (isBlinkClassic) return "text-bk-text"
       return "text-gray-800 dark:text-white"
     }
 
@@ -428,6 +421,10 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
 
       // Use the SMALLER size to prevent overflow
       const finalSize = Math.min(sizeFromNumeric, sizeFromTotal)
+
+      // Blink themes: the amount is the hero (80px bold), as on the POS.
+      if (isBlinkClassic && finalSize === 7)
+        return totalLength <= 8 ? "text-bk-amount" : "text-7xl"
 
       // Map size number to Tailwind classes
       const sizeClasses: Record<number, string> = {
@@ -1545,6 +1542,25 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
       }
     }
 
+    if (loading && isBlinkClassic) {
+      return (
+        <div
+          className="h-full flex flex-col items-center justify-center gap-6 bg-bk-bg"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <div className="text-[56px] leading-none font-bold text-bk-text">
+            {amount
+              ? formatDisplayAmount(amount, displayCurrency)
+              : formatDisplayAmount(0, displayCurrency)}
+          </div>
+          <div className="flex items-center gap-3 text-bk-p1 text-bk-muted">
+            <Spinner size={24} />
+            Creating Voucher...
+          </div>
+        </div>
+      )
+    }
+
     if (loading) {
       return (
         <div
@@ -1573,6 +1589,46 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
                 Creating Voucher...
               </div>
             </div>
+          </div>
+        </div>
+      )
+    }
+
+    // App style (Blink themes): same success green as "Payment received".
+    if (redeemed && voucher && isBlinkClassic) {
+      return (
+        <div
+          className="fixed inset-0 z-50 flex flex-col text-white"
+          style={{
+            background: "#00A700",
+            height: "100dvh",
+            fontFamily: "'Source Sans Pro', sans-serif",
+          }}
+        >
+          <div className="flex-1 flex flex-col items-center justify-center px-5 text-center">
+            <SuccessIcon size={80} className="text-white mb-4" />
+            <h2 className="text-bk-h2 font-bold mb-2">Voucher Redeemed!</h2>
+            {voucher.displayCurrency && !isBitcoinCurrency(voucher.displayCurrency) ? (
+              <>
+                <div className="text-[56px] leading-tight font-bold">
+                  {formatDisplayAmount(voucher.displayAmount, voucher.displayCurrency)}
+                </div>
+                <div className="text-bk-p1">({voucher.amount} sats)</div>
+              </>
+            ) : (
+              <div className="text-[56px] leading-tight font-bold">
+                {formatDisplayAmount(voucher.amount, voucher.displayCurrency || "BTC")}
+              </div>
+            )}
+            <p className="text-bk-p1 mt-4 opacity-90">Successfully sent to wallet</p>
+          </div>
+          <div className="px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 w-full max-w-md mx-auto">
+            <button
+              onClick={handleClear}
+              className="w-full h-[50px] rounded-full bg-black text-white text-bk-button font-bold active:opacity-80"
+            >
+              Done
+            </button>
           </div>
         </div>
       )
@@ -1652,6 +1708,275 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
             </button>
           </div>
         </div>
+      )
+    }
+
+    if (voucher && isBlinkClassic) {
+      const isThermal = printFormat === "thermal-80" || printFormat === "thermal-58"
+      const isPaper = printFormat === "a4" || printFormat === "letter"
+      // Browser print is the main action when nothing else can print this format.
+      const browserPrintIsPrimary = !isThermal && !isVoucherPdfEnabled()
+      const BrowserPrintButton = browserPrintIsPrimary ? PrimaryButton : SecondaryButton
+      const PdfButton = isPaper ? PrimaryButton : SecondaryButton
+      return (
+        <>
+          <div
+            className="h-full flex flex-col bg-bk-bg overflow-hidden"
+            style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+          >
+            <ScreenHeader
+              title="Voucher"
+              onBack={handleClear}
+              className="px-0"
+              trailing={
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={cycleTheme}
+                    className="p-2 rounded-full text-bk-accent active:bg-bk-pressed"
+                    aria-label="Cycle theme"
+                  >
+                    <BrushIcon size={24} />
+                  </button>
+                  <button
+                    onClick={() => setShowPrintModal(true)}
+                    className="-mr-2 p-2 rounded-full text-bk-accent active:bg-bk-pressed"
+                    aria-label="Print voucher"
+                    title="Print voucher"
+                  >
+                    <DocumentIcon size={24} />
+                  </button>
+                </div>
+              }
+            />
+
+            <div className="flex-1 overflow-y-auto overscroll-contain flex flex-col">
+              {/* Amount */}
+              <div className="text-center pt-1 pb-4">
+                <div
+                  className={`font-inter-tight font-bold text-bk-text leading-none max-w-full overflow-hidden px-2 ${getDynamicFontSize(
+                    formatDisplayAmount(
+                      voucher.displayAmount || voucher.amount,
+                      voucher.displayCurrency || "BTC",
+                    ),
+                  ).replace("text-bk-amount", "text-[56px]")}`}
+                  style={{ wordBreak: "keep-all", overflowWrap: "normal" }}
+                >
+                  {renderStyledAmount(
+                    voucher.displayAmount || voucher.amount,
+                    voucher.displayCurrency || "BTC",
+                  )}
+                </div>
+                <div className="text-bk-p1 text-bk-muted mt-1 min-h-[24px]">
+                  {(() => {
+                    // Dollar Voucher: show USD equivalent
+                    if (voucher.walletCurrency === "USD" && voucher.usdAmountCents) {
+                      return `$${(voucher.usdAmountCents / 100).toFixed(2)} USD`
+                    }
+                    // Bitcoin Voucher with BTC display: nothing to add
+                    if (isBitcoinCurrency(voucher.displayCurrency)) {
+                      return null
+                    }
+                    // Bitcoin Voucher with fiat display: show sats
+                    return `${voucher.amount} sats`
+                  })()}
+                </div>
+              </div>
+
+              {/* QR code and LNURL */}
+              <div className="flex flex-col items-center gap-3">
+                <div ref={qrRef} className="bg-white p-5 rounded-xl">
+                  <QRCode
+                    value={voucher.lnurl}
+                    size={250}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
+                  />
+                </div>
+                <label htmlFor="voucher-lnurl" className="text-bk-p3 text-bk-muted">
+                  LNURL-withdraw
+                </label>
+                <input
+                  id="voucher-lnurl"
+                  type="text"
+                  value={voucher.lnurl}
+                  readOnly
+                  autoComplete="off"
+                  data-1p-ignore
+                  data-lpignore="true"
+                  className="w-full max-w-[290px] -mt-2 bg-transparent border-0 p-0 text-center text-bk-p3 text-bk-text truncate focus:outline-none"
+                />
+                <Chip onClick={() => copyToClipboard(voucher.lnurl)}>
+                  <CopyIcon size={16} />
+                  Copy
+                </Chip>
+              </div>
+            </div>
+
+            <div className="shrink-0 pb-4 pt-2">
+              <SecondaryButton onClick={handleClear}>Close</SecondaryButton>
+            </div>
+          </div>
+
+          {showPrintModal && (
+            <Sheet
+              title="Print Voucher"
+              footer={
+                <>
+                  {isThermal && (
+                    <PrimaryButton
+                      onClick={printVoucher}
+                      disabled={printing || isThermalPrinting}
+                    >
+                      {printing || isThermalPrinting ? (
+                        <>
+                          <Spinner size={20} className="" />
+                          Printing...
+                        </>
+                      ) : (
+                        <>
+                          <PrinterIcon size={20} />
+                          Print Thermal
+                        </>
+                      )}
+                    </PrimaryButton>
+                  )}
+                  {/* Download PDF (server-side voucher PDF disabled) */}
+                  {isVoucherPdfEnabled() && (
+                    <PdfButton onClick={generatePdf} disabled={generatingPdf}>
+                      {generatingPdf ? (
+                        <>
+                          <Spinner size={20} className="" />
+                          Generating...
+                        </>
+                      ) : (
+                        <>
+                          <DocumentIcon size={20} />
+                          Download PDF
+                        </>
+                      )}
+                    </PdfButton>
+                  )}
+                  <BrowserPrintButton onClick={browserPrint} disabled={printing}>
+                    {printing ? (
+                      <>
+                        <Spinner size={20} className="" />
+                        Preparing...
+                      </>
+                    ) : (
+                      <>
+                        <PrinterIcon size={20} />
+                        Browser Print
+                      </>
+                    )}
+                  </BrowserPrintButton>
+                  <SecondaryButton
+                    onClick={() => setShowPrintModal(false)}
+                    className="!text-bk-muted"
+                  >
+                    Cancel
+                  </SecondaryButton>
+                </>
+              }
+            >
+              {/* Print Method Selection (for thermal formats) */}
+              {isThermal && (
+                <div className="mb-5">
+                  <div className="text-bk-p3 text-bk-muted mb-2">Print Method</div>
+                  <div className="flex flex-col gap-2">
+                    {printMethods
+                      .filter((m) => m.available && m.type !== "pdf")
+                      .map((method) => (
+                        <SelectTile
+                          key={method.type}
+                          selected={activePrintMethod === method.type}
+                          onClick={() => setActivePrintMethod(method.type)}
+                          title={method.name}
+                          subtitle={
+                            <>
+                              {method.type === "localprint" &&
+                                "Local printer via print server"}
+                              {method.type === "companion" && "Bluetooth via mobile app"}
+                              {method.type === "webserial" && "Direct USB connection"}
+                              {method.type === "websocket" && "Network printer"}
+                            </>
+                          }
+                          trailing={
+                            method.recommended ? (
+                              <span className="shrink-0 px-2 py-[1px] rounded-full border border-bk-success text-bk-success text-bk-p4 font-bold">
+                                Recommended
+                              </span>
+                            ) : null
+                          }
+                        />
+                      ))}
+                  </div>
+                  {printRecommendations?.tips?.length &&
+                    printRecommendations.tips.length > 0 && (
+                      <p className="text-bk-p4 text-bk-muted mt-2">
+                        {printRecommendations.tips[0]}
+                      </p>
+                    )}
+
+                  {/* Companion App Download Link */}
+                  {activePrintMethod === "companion" && (
+                    <InfoBox className="mt-3">
+                      <p className="text-bk-p3 font-bold text-bk-text mb-1">
+                        Need the companion app?
+                      </p>
+                      <p className="mb-2">
+                        Works with Bitcoinize POS and Bluetooth thermal printers (Netum,
+                        PT-230, MP583, etc.)
+                      </p>
+                      <a
+                        href="https://github.com/pretyflaco/pos-print-companion/releases/latest"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center h-[30px] px-4 rounded-full bg-bk-accent text-black text-bk-p3 font-bold"
+                      >
+                        Download APK
+                      </a>
+                    </InfoBox>
+                  )}
+                </div>
+              )}
+
+              {/* Format Selection */}
+              <div className="mb-4">
+                <div className="text-bk-p3 text-bk-muted mb-2">Paper Format</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <SelectTile
+                    selected={printFormat === "a4"}
+                    onClick={() => setPrintFormat("a4")}
+                    title="A4"
+                    subtitle="210×297mm"
+                  />
+                  <SelectTile
+                    selected={printFormat === "letter"}
+                    onClick={() => setPrintFormat("letter")}
+                    title="Letter"
+                    subtitle="8.5×11 in"
+                  />
+                  <SelectTile
+                    selected={printFormat === "thermal-80"}
+                    onClick={() => setPrintFormat("thermal-80")}
+                    title="Thermal 80mm"
+                    subtitle="Receipt printer"
+                  />
+                  <SelectTile
+                    selected={printFormat === "thermal-58"}
+                    onClick={() => setPrintFormat("thermal-58")}
+                    title="Thermal 58mm"
+                    subtitle="Mini printer"
+                  />
+                </div>
+              </div>
+
+              {(error || thermalPrintError) && (
+                <ErrorBox className="mb-4">{error || thermalPrintError}</ErrorBox>
+              )}
+            </Sheet>
+          )}
+        </>
       )
     }
 
@@ -2092,15 +2417,19 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
 
     return (
       <div
-        className="h-full flex flex-col bg-white dark:bg-black relative"
+        className={`h-full flex flex-col relative ${isBlinkClassic ? "bg-bk-bg" : "bg-white dark:bg-black"}`}
         style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
       >
-        {/* Compact Amount Display - Match POS spacing */}
-        <div className="px-4">
+        {/* Compact Amount Display - Match POS spacing (Blink themes: centred between pills and keypad) */}
+        <div
+          className={
+            isBlinkClassic ? "flex-1 min-h-0 flex flex-col justify-center px-4" : "px-4"
+          }
+        >
           <div className="text-center">
             <div className="text-center">
               <div
-                className={`font-inter-tight font-semibold text-gray-800 dark:text-gray-100 min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${getDynamicFontSize(
+                className={`font-inter-tight ${isBlinkClassic ? "font-bold text-bk-text" : "font-semibold text-gray-800 dark:text-gray-100"} min-h-[72px] flex items-center justify-center leading-none tracking-normal max-w-full overflow-hidden px-2 ${getDynamicFontSize(
                   formatDisplayAmount(amount || 0, displayCurrency),
                 )}`}
                 style={{ wordBreak: "keep-all", overflowWrap: "normal" }}
@@ -2115,43 +2444,66 @@ const Voucher = forwardRef<VoucherHandle, VoucherProps>(
                 </div>
               </div>
             </div>
-            <div className="text-sm text-gray-600 dark:text-gray-400">
+            <div
+              className={
+                isBlinkClassic
+                  ? "text-bk-p1 text-bk-muted mt-0.5"
+                  : "text-sm text-gray-600 dark:text-gray-400"
+              }
+            >
               <div className="mb-1 min-h-[20px] max-w-full overflow-x-auto px-2">
                 {(() => {
                   // Dollar Voucher: always show USD equivalent
                   if (voucherCurrencyMode === "USD") {
                     const usdEquiv = getUsdEquivalent(parseFloat(amount) || 0)
-                    return usdEquiv ? `(${usdEquiv} USD)` : null
+                    if (!usdEquiv) return null
+                    return isBlinkClassic ? `${usdEquiv} USD` : `(${usdEquiv} USD)`
                   }
                   // Bitcoin Voucher with BTC display: no brackets (same currency)
                   if (isBitcoinCurrency(displayCurrency)) {
                     return null
                   }
                   // Bitcoin Voucher with fiat display: show sats equivalent
-                  return `(${getSatsEquivalent(parseFloat(amount) || 0)} sats)`
+                  const sats = getSatsEquivalent(parseFloat(amount) || 0)
+                  return isBlinkClassic ? `${sats} sats` : `(${sats} sats)`
                 })()}
               </div>
             </div>
             {/* Always reserve space for balance warning to prevent numpad layout shift */}
             <div className="min-h-[20px]">
               {isBalanceExceeded() && walletBalance !== null && (
-                <div className="text-xs text-red-500 dark:text-red-400 font-medium">
+                <div
+                  className={
+                    isBlinkClassic
+                      ? "text-bk-p3 text-bk-error font-bold"
+                      : "text-xs text-red-500 dark:text-red-400 font-medium"
+                  }
+                >
                   Exceeds wallet balance
                 </div>
               )}
             </div>
-            {error && (
-              <div className="mt-2 bg-red-100 dark:bg-red-900 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-200 px-3 py-2 rounded text-sm animate-pulse">
-                {error}
-              </div>
-            )}
+            {error &&
+              (isBlinkClassic ? (
+                <ErrorBox className="mt-2 text-center">{error}</ErrorBox>
+              ) : (
+                <div className="mt-2 bg-red-100 dark:bg-red-900 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-200 px-3 py-2 rounded text-sm animate-pulse">
+                  {error}
+                </div>
+              ))}
           </div>
         </div>
 
         {/* Numpad - Match POS layout exactly */}
-        <div className="flex-1 px-4 pb-4 relative">
+        <div
+          className={
+            isBlinkClassic
+              ? "shrink-0 px-[15px] pt-[10px] relative"
+              : "flex-1 px-4 pb-4 relative"
+          }
+        >
           {/* Spacer for consistent layout */}
-          <div className="h-16 mb-2"></div>
+          {!isBlinkClassic && <div className="h-16 mb-2"></div>}
           <Numpad
             theme={theme}
             layout={numpadLayout}

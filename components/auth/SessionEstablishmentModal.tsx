@@ -18,6 +18,10 @@
 
 import { useState, useEffect, useRef, useCallback } from "react"
 
+import { useTheme } from "../../lib/hooks/useTheme"
+import { InfoBox, PrimaryButton, ScreenHeader, SecondaryButton } from "../ui/AppStyle"
+import { InfoIcon, WarningIcon } from "../ui/icons"
+
 import ProgressStepper from "./ProgressStepper"
 
 // Session establishment timeout (10 seconds)
@@ -53,6 +57,7 @@ export default function SessionEstablishmentModal({
   onComplete,
   signInMethod = "extension",
 }: SessionEstablishmentModalProps) {
+  const { isBlinkClassic } = useTheme()
   // Stage: 'connected' | 'signing' | 'syncing' | 'complete' | 'error'
   const [stage, setStage] = useState<SessionStage>("connected")
   const [errorMessage, setErrorMessage] = useState<string>("")
@@ -223,6 +228,57 @@ export default function SessionEstablishmentModal({
   // Don't render if complete
   if (stage === "complete") {
     return null
+  }
+
+  if (isBlinkClassic) {
+    // App style (Blink themes): full-screen, actions pinned to the bottom.
+    return (
+      <div className="fixed inset-0 z-50 bg-bk-bg flex flex-col">
+        <ScreenHeader
+          title={stage === "error" ? "Connection Issue" : "Completing Sign-in..."}
+        />
+        <div className="flex-1 min-h-0 overflow-y-auto px-5">
+          <div className="max-w-md mx-auto w-full pb-4">
+            {stage !== "error" ? (
+              <>
+                <p className="text-bk-p3 text-bk-muted">Establishing secure session</p>
+                <ProgressStepper stages={stages} currentStage={stage} errorStage={null} />
+                {stage === "signing" && !sessionReadyRef.current && (
+                  <InfoBox icon={<InfoIcon size={18} className="text-bk-accent" />}>
+                    {signInMethod === "extension"
+                      ? "Your browser extension is signing the authentication request..."
+                      : "Your signer app is signing the authentication request..."}
+                  </InfoBox>
+                )}
+              </>
+            ) : (
+              <div className="pt-8 flex flex-col items-center text-center">
+                <WarningIcon size={64} className="text-bk-warning" />
+                <p className="mt-4 text-bk-p2 text-bk-text">{errorMessage}</p>
+                <div className="mt-6 w-full rounded-xl bg-bk-surface p-[14px] text-left">
+                  <p className="text-bk-p3 font-bold text-bk-text mb-2">
+                    This can happen if:
+                  </p>
+                  <ul className="text-bk-p3 text-bk-text-2 list-disc list-inside space-y-1">
+                    <li>The signing request was rejected</li>
+                    <li>Your extension didn&apos;t respond in time</li>
+                    <li>There&apos;s a network connectivity issue</li>
+                  </ul>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        {stage === "error" && (
+          <div className="shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="max-w-md mx-auto w-full flex flex-col gap-1">
+              <PrimaryButton onClick={handleRetry}>Try Again</PrimaryButton>
+              <SecondaryButton onClick={handleCancel}>Sign Out</SecondaryButton>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

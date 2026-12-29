@@ -4,6 +4,7 @@
  */
 
 import type { DisplayCurrency } from "../../lib/hooks/useDisplaySettings"
+import CurrencyListScreen from "../ui/CurrencyListScreen"
 
 /** Local currency type for the overlay */
 interface CurrencyItem {
@@ -69,6 +70,24 @@ export default function CurrencySettingsOverlay({
   getSecondaryTextClasses,
   getCheckmarkClasses,
 }: CurrencySettingsOverlayProps) {
+  if (isBlinkClassic) {
+    return (
+      <CurrencyListScreen
+        onClose={() => setShowCurrencySettings(false)}
+        displayCurrency={displayCurrency}
+        onSelect={(id) => setDisplayCurrency(id as DisplayCurrency)}
+        currencyFilter={currencyFilter}
+        setCurrencyFilter={setCurrencyFilter}
+        currencyFilterDebounced={currencyFilterDebounced}
+        currenciesLoading={currenciesLoading}
+        getAllCurrencies={getAllCurrencies}
+        isPopularCurrency={isPopularCurrency}
+        addToPopular={addToPopular}
+        removeFromPopular={removeFromPopular}
+      />
+    )
+  }
+
   // Render a currency button
   const renderCurrencyButton = (currency: CurrencyItem) => (
     <button

@@ -2,6 +2,16 @@ import Link from "next/link"
 
 import { type Theme, THEME_LABELS } from "../../lib/hooks/useTheme"
 import { FORMAT_LABELS, type NumberFormatPreference } from "../../lib/number-format"
+import { Card, Row, RowLink, ScreenHeader, SectionLabel } from "../ui/AppStyle"
+import {
+  BellIcon,
+  BrushIcon,
+  CurrencyCircleDollarIcon,
+  GlobeIcon,
+  QrCodeIcon,
+  ReplaceIcon,
+  UserIcon,
+} from "../ui/icons"
 
 /**
  * PublicPOSSideMenu - Side menu overlay for PublicPOSDashboard
@@ -43,6 +53,100 @@ export default function PublicPOSSideMenu({
   getSubmenuHeaderClasses,
   getMenuTileClasses,
 }: PublicPOSSideMenuProps) {
+  const soundLabel = !soundEnabled
+    ? "None"
+    : soundTheme === "success"
+      ? "Success"
+      : soundTheme === "zelda"
+        ? "Zelda"
+        : soundTheme === "free"
+          ? "Free"
+          : soundTheme === "retro"
+            ? "Retro"
+            : "None"
+
+  if (theme === "blink-classic-dark" || theme === "blink-classic-light") {
+    // App-style menu (Blink themes): grouped cards with section labels.
+    return (
+      <div className="fixed inset-0 bg-bk-bg z-50 overflow-y-auto">
+        <div
+          className="min-h-screen"
+          style={{ fontFamily: "'Source Sans Pro', sans-serif" }}
+        >
+          <ScreenHeader title="Menu" onBack={onClose} className="sticky top-0 z-10" />
+          <div className="max-w-md mx-auto px-5 pt-2 pb-8 flex flex-col gap-4">
+            <Card>
+              <RowLink
+                href="/signin"
+                icon={<UserIcon size={18} className="text-bk-accent" />}
+                title="Sign in to Blink Bitcoin Terminal"
+                titleClassName="text-bk-accent"
+                subtitle="Access full features"
+                chevron
+              />
+              <RowLink
+                href="/setuppwa"
+                icon={<ReplaceIcon size={18} />}
+                title="Switch account"
+                subtitle="Use different Blink username"
+                chevron
+              />
+            </Card>
+
+            <div>
+              <SectionLabel>Preferences</SectionLabel>
+              <Card>
+                <Row
+                  onClick={() => {
+                    onShowThemeCycle()
+                    onClose()
+                  }}
+                  icon={<BrushIcon size={18} />}
+                  title="Theme"
+                  value={THEME_LABELS[theme as Theme]}
+                  chevron
+                />
+                <Row
+                  onClick={onShowCurrencySettings}
+                  icon={<CurrencyCircleDollarIcon size={18} />}
+                  title="Display currency"
+                  value={displayCurrency}
+                  chevron
+                />
+                <Row
+                  onClick={onShowRegionalSettings}
+                  icon={<GlobeIcon size={18} />}
+                  title="Regional"
+                  value={FORMAT_LABELS[numberFormat]}
+                  chevron
+                />
+                <Row
+                  onClick={onShowSoundSettings}
+                  icon={<BellIcon size={18} />}
+                  title="Sound effects"
+                  value={soundLabel}
+                  chevron
+                />
+              </Card>
+            </div>
+
+            <div>
+              <SectionLabel>Ways to get paid</SectionLabel>
+              <Card>
+                <Row
+                  onClick={onShowPaycode}
+                  icon={<QrCodeIcon size={18} />}
+                  title="Paycodes"
+                  chevron
+                />
+              </Card>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div

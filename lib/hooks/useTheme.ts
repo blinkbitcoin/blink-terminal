@@ -100,6 +100,10 @@ const DEFAULT_THEME: Theme = THEMES.BLINK_CLASSIC_DARK
 
 let _currentTheme: Theme = DEFAULT_THEME
 let _initialized = false
+// Set by the first useTheme effect. Until then the app is hydrating
+// server-rendered HTML, which was rendered with DEFAULT_THEME (the server has
+// no localStorage), so useTheme reports DEFAULT_THEME to keep the markup equal.
+let _hydrated = false
 const _listeners: Set<ThemeListener> = new Set()
 
 function _notify(): void {
@@ -217,6 +221,14 @@ export function useTheme(): UseThemeReturn {
     }
     return _currentTheme
   })
+  // False only while hydrating server-rendered HTML (see _hydrated). Components
+  // mounted later (client-side navigation, overlays) start with the saved theme.
+  const [hydrated, setHydrated] = useState(_hydrated)
+
+  useEffect(() => {
+    _hydrated = true
+    setHydrated(true)
+  }, [])
 
   // Subscribe to shared store changes
   useEffect(() => {
@@ -262,18 +274,21 @@ export function useTheme(): UseThemeReturn {
     _setSharedTheme(nextTheme)
   }, [])
 
+  // What this render shows: the server's theme while hydrating, then the saved one.
+  const shown = hydrated ? theme : DEFAULT_THEME
+
   // Convenience booleans
-  const isDark = theme === THEMES.DARK
-  const isLight = theme === THEMES.LIGHT
-  const isBlinkClassicDark = theme === THEMES.BLINK_CLASSIC_DARK
-  const isBlinkClassicLight = theme === THEMES.BLINK_CLASSIC_LIGHT
+  const isDark = shown === THEMES.DARK
+  const isLight = shown === THEMES.LIGHT
+  const isBlinkClassicDark = shown === THEMES.BLINK_CLASSIC_DARK
+  const isBlinkClassicLight = shown === THEMES.BLINK_CLASSIC_LIGHT
   const isBlinkClassic = isBlinkClassicDark || isBlinkClassicLight
 
   // Backward compatibility: darkMode is true for both dark and blink-classic-dark
-  const darkMode = theme === THEMES.DARK || theme === THEMES.BLINK_CLASSIC_DARK
+  const darkMode = shown === THEMES.DARK || shown === THEMES.BLINK_CLASSIC_DARK
 
   return {
-    theme,
+    theme: shown,
     setTheme,
     cycleTheme,
     isDark,
@@ -291,6 +306,7 @@ export function useTheme(): UseThemeReturn {
 export function _resetThemeStore(): void {
   _currentTheme = DEFAULT_THEME
   _initialized = false
+  _hydrated = false
   _listeners.clear()
 }
 

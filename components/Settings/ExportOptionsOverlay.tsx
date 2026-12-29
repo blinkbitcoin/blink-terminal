@@ -4,7 +4,10 @@
  */
 
 import type { CombinedUser } from "../../lib/hooks/useCombinedAuth"
+import { useTheme } from "../../lib/hooks/useTheme"
 import type { Transaction, DateRange } from "../../lib/hooks/useTransactionState"
+import { Card, InfoBox, Row, Screen, ScreenHeader, SectionLabel } from "../ui/AppStyle"
+import { DownloadIcon, InfoIcon } from "../ui/icons"
 
 interface ExportOptionsOverlayProps {
   exportingData: boolean
@@ -40,6 +43,149 @@ export default function ExportOptionsOverlay({
   getSubmenuBgClasses,
   getSubmenuHeaderClasses,
 }: ExportOptionsOverlayProps) {
+  const { isBlinkClassic } = useTheme()
+
+  // Export the filtered list as basic CSV (same as the retro "Export Filtered").
+  const exportFiltered = () => {
+    const csv = convertTransactionsToBasicCSV(filteredTransactions)
+    const date = new Date()
+    const dateStr =
+      date.getFullYear() +
+      String(date.getMonth() + 1).padStart(2, "0") +
+      String(date.getDate()).padStart(2, "0")
+    const username = user?.username || "user"
+    const rangeLabel =
+      selectedDateRange?.label?.replace(/[^a-zA-Z0-9]/g, "-") || "filtered"
+    const filename = `${dateStr}-${username}-${rangeLabel}-transactions.csv`
+    downloadCSV(csv, filename)
+    setShowExportOptions(false)
+  }
+
+  if (isBlinkClassic) {
+    const hasFilter = dateFilterActive && filteredTransactions.length > 0
+    const trailing = exportingData ? (
+      <span
+        className="shrink-0 w-5 h-5 rounded-full border-2 border-bk-accent border-t-transparent animate-spin"
+        aria-hidden="true"
+      />
+    ) : (
+      <DownloadIcon size={20} className="shrink-0 text-bk-accent" />
+    )
+
+    return (
+      <Screen
+        header={
+          <ScreenHeader
+            title="Export Options"
+            onBack={() => setShowExportOptions(false)}
+          />
+        }
+        bodyClassName="pt-2"
+      >
+        <div className="flex flex-col gap-4">
+          {hasFilter && (
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="w-2 h-2 rounded-full bg-bk-success" aria-hidden="true" />
+                <span className="text-bk-p3 font-bold text-bk-success">
+                  Active Filter: {selectedDateRange?.label} ({filteredTransactions.length}{" "}
+                  transactions)
+                </span>
+              </div>
+              <Card>
+                <Row
+                  title="Export Filtered"
+                  subtitle={`${selectedDateRange?.label} - ${filteredTransactions.length} transactions (CSV)`}
+                  trailing={
+                    <DownloadIcon size={20} className="shrink-0 text-bk-accent" />
+                  }
+                  onClick={exportFiltered}
+                  disabled={exportingData}
+                />
+                <Row
+                  title="Export Full Filtered"
+                  subtitle={
+                    exportingData
+                      ? "Fetching and filtering complete data..."
+                      : `${selectedDateRange?.label} - all 24 columns (CSV)`
+                  }
+                  trailing={trailing}
+                  onClick={() => {
+                    if (selectedDateRange) {
+                      exportFullFilteredTransactions(
+                        selectedDateRange,
+                        selectedDateRange.label || "filtered",
+                      )
+                    }
+                  }}
+                  disabled={exportingData}
+                />
+              </Card>
+            </div>
+          )}
+
+          <div>
+            {hasFilter && <SectionLabel>Or export all history</SectionLabel>}
+            <Card>
+              <Row
+                title="Basic (All)"
+                subtitle={
+                  exportingData
+                    ? "Exporting simplified transaction summary..."
+                    : "All transactions - simplified format (CSV)"
+                }
+                trailing={trailing}
+                onClick={exportBasicTransactions}
+                disabled={exportingData}
+              />
+              <Row
+                title="Full (All)"
+                subtitle={
+                  exportingData
+                    ? "Exporting complete transaction history..."
+                    : "All transactions - complete format (CSV)"
+                }
+                trailing={trailing}
+                onClick={exportFullTransactions}
+                disabled={exportingData}
+              />
+            </Card>
+          </div>
+
+          <InfoBox icon={<InfoIcon size={18} />}>
+            <div className="flex flex-col gap-2">
+              {hasFilter && (
+                <p>
+                  <strong className="text-bk-text">Filtered Export:</strong> Only
+                  transactions from {selectedDateRange?.label} (9 columns).
+                </p>
+              )}
+              {hasFilter && (
+                <p>
+                  <strong className="text-bk-text">Full Filtered Export:</strong> Only
+                  transactions from {selectedDateRange?.label} with all 24 columns.
+                </p>
+              )}
+              <p>
+                <strong className="text-bk-text">Basic Export:</strong> Simplified CSV
+                with 9 essential columns (timestamp, type, credit, debit, fee, currency,
+                status, memo, username).
+              </p>
+              <p>
+                <strong className="text-bk-text">Full Export:</strong> Complete
+                transaction data with all 24 fields matching Blink&apos;s official format.
+              </p>
+              <p className="text-bk-muted">
+                On mobile devices, you&apos;ll have the option to save or share the file
+                with other apps.
+              </p>
+            </div>
+          </InfoBox>
+        </div>
+      </Screen>
+    )
+  }
+
   return (
     <div className={`fixed inset-0 ${getSubmenuBgClasses()} z-50 overflow-y-auto`}>
       <div className="min-h-screen">
@@ -79,22 +225,7 @@ export default function ExportOptionsOverlay({
                   </span>
                 </div>
                 <button
-                  onClick={() => {
-                    // Export filtered transactions
-                    const csv = convertTransactionsToBasicCSV(filteredTransactions)
-                    const date = new Date()
-                    const dateStr =
-                      date.getFullYear() +
-                      String(date.getMonth() + 1).padStart(2, "0") +
-                      String(date.getDate()).padStart(2, "0")
-                    const username = user?.username || "user"
-                    const rangeLabel =
-                      selectedDateRange?.label?.replace(/[^a-zA-Z0-9]/g, "-") ||
-                      "filtered"
-                    const filename = `${dateStr}-${username}-${rangeLabel}-transactions.csv`
-                    downloadCSV(csv, filename)
-                    setShowExportOptions(false)
-                  }}
+                  onClick={exportFiltered}
                   disabled={exportingData}
                   className="w-full p-4 rounded-lg border-2 border-green-500 dark:border-green-400 bg-white dark:bg-blink-dark hover:border-green-600 dark:hover:border-green-300 hover:bg-green-50 dark:hover:bg-green-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >

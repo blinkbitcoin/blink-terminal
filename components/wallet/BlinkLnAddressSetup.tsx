@@ -16,6 +16,19 @@
 import { useState, useEffect, useRef } from "react"
 
 import { useTheme } from "../../lib/hooks/useTheme"
+import { PrimaryButton } from "../ui/AppStyle"
+import { WarningIcon } from "../ui/icons"
+
+import {
+  PointCheck,
+  SetupError,
+  SetupField,
+  SetupPoints,
+  SetupScreen,
+  SetupSpinner,
+  SetupSuccess,
+  setupInputClass,
+} from "./AppSetupParts"
 
 interface BlinkLnAddressData {
   type: "blink-ln-address"
@@ -42,7 +55,7 @@ export default function BlinkLnAddressSetup({
   onComplete,
   onCancel,
 }: BlinkLnAddressSetupProps) {
-  const { darkMode } = useTheme()
+  const { darkMode, isBlinkClassic } = useTheme()
 
   const [lnAddress, setLnAddress] = useState("")
   const [label, setLabel] = useState("")
@@ -130,6 +143,109 @@ export default function BlinkLnAddressSetup({
 
   // Check if input looks valid
   const hasInput = lnAddress.trim().length >= 3
+
+  if (isBlinkClassic) {
+    // App style (Blink themes). Same validation, handlers and copy as below.
+    // One primary action: validate first, then connect.
+    return (
+      <SetupScreen
+        title="Connect via Lightning Address"
+        subtitle="Enter your Blink username to connect your wallet"
+        onBack={onCancel}
+        onSubmit={handleSubmit}
+        footer={
+          walletInfo ? (
+            <PrimaryButton type="submit" disabled={validating}>
+              Connect Wallet
+            </PrimaryButton>
+          ) : validating ? (
+            <PrimaryButton disabled>
+              <SetupSpinner onAccent />
+              Validating...
+            </PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={handleValidateClick} disabled={!hasInput}>
+              Validate Address
+            </PrimaryButton>
+          )
+        }
+      >
+        <SetupField
+          label="Blink Username or Lightning Address"
+          hint="Your Blink wallet username (same as your lightning address)"
+          trailing={
+            <span className="shrink-0 pr-[10px] text-bk-p2 text-bk-muted pointer-events-none">
+              @blink.sv
+            </span>
+          }
+        >
+          <input
+            ref={inputRef}
+            type="text"
+            value={lnAddress}
+            onChange={handleInputChange}
+            placeholder="username or username@blink.sv"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        <SetupField label="Wallet Name (optional)">
+          <input
+            type="text"
+            value={label}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setLabel(e.target.value)
+            }
+            placeholder="My Blink Wallet"
+            autoComplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={setupInputClass}
+          />
+        </SetupField>
+
+        {error && <SetupError>{error}</SetupError>}
+
+        {walletInfo && (
+          <SetupSuccess
+            title="Blink Account Found!"
+            lines={[
+              {
+                label: "Lightning Address:",
+                value: <span className="font-mono">{walletInfo.lightningAddress}</span>,
+              },
+              {
+                label: "Default Wallet:",
+                value:
+                  walletInfo.walletCurrency === "BTC"
+                    ? "Bitcoin (BTC)"
+                    : "US Dollar (USD)",
+              },
+            ]}
+            note="Transaction history is not available with Lightning Address connection. Use API key connection for full features."
+          />
+        )}
+
+        <SetupPoints
+          title="Why use Lightning Address?"
+          points={[
+            { icon: <PointCheck />, text: "Quick and easy setup - no API key needed" },
+            {
+              icon: <PointCheck />,
+              text: "Receive payments directly to your Blink wallet",
+            },
+            {
+              icon: <WarningIcon size={18} className="text-bk-warning" />,
+              text: "Transaction history not available (use API key for this)",
+            },
+          ]}
+        />
+      </SetupScreen>
+    )
+  }
 
   return (
     <div
