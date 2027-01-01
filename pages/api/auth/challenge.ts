@@ -55,7 +55,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // Hand the secret to the requesting browser as an HttpOnly cookie.
     res.setHeader("Set-Cookie", buildChallengeCookie(secret))
 
-    // Relay value verify-ownership requires, from configuration
+    // Main relay value verify-ownership accepts, from configuration
     const appUrl = getExpectedOrigin(req)
 
     console.log(

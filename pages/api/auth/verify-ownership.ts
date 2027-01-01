@@ -36,7 +36,7 @@ import {
   buildClearChallengeCookie,
   buildSessionCookie,
 } from "../../../lib/auth/cookies"
-import { getExpectedOrigin, normalizeOrigin } from "../../../lib/auth/origin"
+import { getAllowedOrigins, normalizeOrigin } from "../../../lib/auth/origin"
 import { withRateLimit, RATE_LIMIT_AUTH } from "../../../lib/rate-limit"
 
 interface CryptoModules {
@@ -292,12 +292,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       })
     }
 
-    // 4. Bind the event to this app: every relay tag must be the configured origin
-    const expectedOrigin = getExpectedOrigin(req)
+    // 4. Bind the event to this app: every relay tag must be a configured origin
+    const allowedOrigins = getAllowedOrigins(req)
     const relays = getTagValues(signedEvent.tags, "relay")
     if (
       relays.length === 0 ||
-      relays.some((r) => normalizeOrigin(r) !== expectedOrigin)
+      relays.some((r) => !allowedOrigins.includes(normalizeOrigin(r) ?? ""))
     ) {
       console.warn("[verify-ownership] Relay tag missing or not this app's origin")
       return res.status(401).json({

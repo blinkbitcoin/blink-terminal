@@ -18,18 +18,29 @@ import type { NextApiRequest, NextApiResponse } from "next"
 
 import AuthManager from "../../../lib/auth"
 import { buildSessionCookie } from "../../../lib/auth/cookies"
-import { getExpectedOrigin } from "../../../lib/auth/origin"
+import { getAllowedOrigins, normalizeOrigin } from "../../../lib/auth/origin"
 import Nip98Verifier from "../../../lib/nostr/Nip98Verifier"
 import { withRateLimit, RATE_LIMIT_AUTH } from "../../../lib/rate-limit"
 
 /**
- * Get the URL the NIP-98 `u` tag must carry: the configured app origin plus
- * the request path (the origin is never taken from request headers)
+ * Get the URL the NIP-98 `u` tag must carry: a configured app origin plus the
+ * request path. The origin is the event's own when configured, else the main
+ * one; it is never taken from request headers.
  * @param {Object} req - Next.js request object
+ * @param {string} authHeader - NIP-98 Authorization header
  * @returns {string}
  */
-function getRequestUrl(req: NextApiRequest): string {
-  return `${getExpectedOrigin(req)}${req.url}`
+function getRequestUrl(req: NextApiRequest, authHeader: string): string {
+  // Not yet validated: the verifier checks the whole event below
+  const tags: unknown = Nip98Verifier.extractToken(authHeader)?.tags
+  const urlTag = Array.isArray(tags)
+    ? tags.find((tag) => Array.isArray(tag) && tag[0] === "u")?.[1]
+    : undefined
+  const eventOrigin = normalizeOrigin(urlTag)
+  const allowedOrigins = getAllowedOrigins(req)
+  const origin =
+    eventOrigin && allowedOrigins.includes(eventOrigin) ? eventOrigin : allowedOrigins[0]
+  return `${origin}${req.url}`
 }
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -50,7 +61,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     }
 
     // Get request URL for verification
-    const requestUrl = getRequestUrl(req)
+    const requestUrl = getRequestUrl(req, authHeader)
 
     // Verify NIP-98 token
     const verifyResult = await Nip98Verifier.verify({
