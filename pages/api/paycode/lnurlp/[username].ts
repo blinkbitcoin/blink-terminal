@@ -2,7 +2,8 @@
  * Custom LNURL-pay endpoint that supports fixed amounts
  * Proxies to Blink's LNURL-pay but allows setting min=max for fixed amounts
  *
- * GET /api/paycode/lnurlp/[username]?amount=1000 (optional, in sats)
+ * GET /api/paycode/lnurlp/[username]?amount=1000&currency=USD (both optional;
+ * amount in the currency's minor unit, sats when no currency is given)
  *
  * Following LUD-06 spec: https://github.com/lnurl/luds/blob/luds/06.md
  *
@@ -18,6 +19,7 @@
 
 import type { NextApiRequest, NextApiResponse } from "next"
 
+import { resolveFixedAmountMsats } from "../../../../lib/lnurlp"
 import { isValidBlinkUsername } from "../../../../lib/paycode-lnurl"
 import { withRateLimit, RATE_LIMIT_PUBLIC } from "../../../../lib/rate-limit"
 
@@ -40,9 +42,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 
   try {
-    const { username, amount } = req.query as {
+    const { username, amount, currency } = req.query as {
       username?: string | string[]
       amount?: string | string[]
+      currency?: string | string[]
     }
 
     // Same validation as the callback: the username is interpolated into a
@@ -81,21 +84,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     let maxSendable = blinkData.maxSendable
     let isFixedAmount = false
 
-    if (typeof amount === "string") {
-      const amountSats = parseInt(amount)
-      if (!isNaN(amountSats) && amountSats > 0) {
-        const amountMsats = amountSats * 1000 // Convert to millisatoshis
-        minSendable = amountMsats
-        maxSendable = amountMsats
-        isFixedAmount = true
-        console.log(
-          "[paycode/lnurlp] Fixed amount:",
-          amountSats,
-          "sats =",
-          amountMsats,
-          "msats",
-        )
-      }
+    const amountMsats = await resolveFixedAmountMsats(amount, currency)
+    if (amountMsats !== null) {
+      minSendable = amountMsats
+      maxSendable = amountMsats
+      isFixedAmount = true
+      console.log("[paycode/lnurlp] Fixed amount:", amountMsats, "msats")
     }
 
     // For fixed-amount paycodes, we need to modify the metadata to remove the
