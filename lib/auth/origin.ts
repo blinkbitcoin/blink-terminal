@@ -1,8 +1,8 @@
-// Origin Nostr sign-in events must name: from configuration, never request headers (loopback allowed under next dev)
+// Origins Nostr sign-in events may name: from configuration, never request headers (loopback allowed under next dev)
 
 import type { NextApiRequest } from "next"
 
-import { getAuthOrigin } from "../config/api"
+import { getAuthOrigin, getAuthOrigins } from "../config/api"
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"])
 
@@ -38,4 +38,10 @@ export function getExpectedOrigin(req: NextApiRequest): string {
     if (devOrigin) return devOrigin
   }
   return getAuthOrigin()
+}
+
+/** Every origin sign-in events for this request may carry; `getExpectedOrigin()` first. */
+export function getAllowedOrigins(req: NextApiRequest): string[] {
+  const expected = getExpectedOrigin(req)
+  return [expected, ...getAuthOrigins().filter((origin) => origin !== expected)]
 }

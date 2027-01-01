@@ -295,6 +295,38 @@ describe("verify-ownership relay binding", () => {
     expectRejected(await submit(ev), /relay/)
   })
 
+  it("accepts a pay host as relay", async () => {
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "https://pay.blink.sv"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expect((await submit(ev))._status).toBe(200)
+  })
+
+  it("accepts a staging pay host as relay when BLINK_ENVIRONMENT=staging", async () => {
+    env.BLINK_ENVIRONMENT = "staging"
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "https://pay.staging.blink.sv"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expect((await submit(ev))._status).toBe(200)
+  })
+
+  it("SECURITY: rejects pay hosts as relay when APP_ORIGIN is set", async () => {
+    env.APP_ORIGIN = "https://pos.example.org"
+    const ev = buildSignedEvent({
+      tags: [
+        ["relay", "https://pay.blink.sv"],
+        ["challenge", CHALLENGE],
+      ],
+    })
+    expectRejected(await submit(ev), /relay/)
+  })
+
   it("SECURITY: rejects an event with no relay tag", async () => {
     expectRejected(
       await submit(buildSignedEvent({ tags: [["challenge", CHALLENGE]] })),

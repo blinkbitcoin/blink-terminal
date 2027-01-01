@@ -13,6 +13,7 @@ import { useTheme, THEMES } from "../lib/hooks/useTheme"
  * - Enter Blink username to access Public POS
  * - PWA install prompts (Android/iOS)
  * - Recent usernames list with choice (no auto-redirect)
+ * - Opens the till the old pay app remembered, when the terminal remembers none
  *
  * User Journey:
  * - New users and returning users see this page

@@ -34,6 +34,11 @@ export interface EnvironmentConfig {
   appUrl: string
   /** Origin this deployment is served at; Nostr sign-in events must be bound to it. */
   authOrigin: string
+  /**
+   * The pay hosts, which also serve this app once their ingress sends `/` here.
+   * Sign-in events bound to them are accepted too, unless an origin override is set.
+   */
+  payHostOrigins: string[]
   wsUrl: string
   lnAddressDomain: string
   validDomains: string[]
@@ -60,6 +65,11 @@ const ENVIRONMENTS: Record<EnvironmentName, EnvironmentConfig> = {
     payUrl: "https://pay.blink.sv",
     appUrl: "https://terminal.blinkbtc.com",
     authOrigin: "https://terminal.blinkbtc.com",
+    payHostOrigins: [
+      "https://pay.blink.sv",
+      "https://pay.bbw.sv",
+      "https://pay.mainnet.blink.sv",
+    ],
     wsUrl: "wss://ws.blink.sv/graphql",
     lnAddressDomain: "blink.sv",
     validDomains: ["blink.sv", "pay.blink.sv", "terminal.blinkbtc.com", "galoy.io"],
@@ -74,6 +84,7 @@ const ENVIRONMENTS: Record<EnvironmentName, EnvironmentConfig> = {
     // dedicated staging Terminal domain exists.
     appUrl: "https://pay.staging.blink.sv",
     authOrigin: "https://terminal.staging.blinkbtc.com",
+    payHostOrigins: ["https://pay.staging.blink.sv", "https://pay.staging.blinkbtc.com"],
     wsUrl: "wss://ws.staging.blink.sv/graphql",
     lnAddressDomain: "pay.staging.blink.sv",
     validDomains: ["staging.blink.sv", "pay.staging.blink.sv"],
@@ -231,6 +242,18 @@ export function getAuthOrigin(env: EnvironmentName = getEnvironment()): string {
         ? buildOverride
         : ENVIRONMENTS[env].authOrigin
   return new URL(base).origin
+}
+
+/**
+ * Get every origin a Nostr sign-in event may be bound to: `getAuthOrigin()`,
+ * plus the environment's pay hosts when no origin override is set.
+ * @param env Environment (default: the current one)
+ * @returns Origins (scheme://host[:port]), `getAuthOrigin()` first
+ */
+export function getAuthOrigins(env: EnvironmentName = getEnvironment()): string[] {
+  const overridden = Boolean(process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_BASE_URL)
+  const payHosts = overridden ? [] : ENVIRONMENTS[env].payHostOrigins
+  return [getAuthOrigin(env), ...payHosts]
 }
 
 /**

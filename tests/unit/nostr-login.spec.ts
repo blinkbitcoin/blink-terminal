@@ -143,6 +143,30 @@ describe("POST /api/auth/nostr-login origin binding", () => {
     )
   })
 
+  it("accepts a u URL on a production pay host", async () => {
+    for (const origin of ["https://pay.blink.sv", "https://pay.bbw.sv"]) {
+      expect((await login(`${origin}${PATH}`, SPOOFED))._status).toBe(200)
+    }
+  })
+
+  it("accepts a u URL on a staging pay host when BLINK_ENVIRONMENT=staging", async () => {
+    env.BLINK_ENVIRONMENT = "staging"
+    const res = await login(`https://pay.staging.blink.sv${PATH}`, SPOOFED)
+    expect(res._status).toBe(200)
+    expect((await login(`https://pay.blink.sv${PATH}`, SPOOFED))._status).toBe(401)
+  })
+
+  it("SECURITY: rejects a pay host's u URL with another path", async () => {
+    const res = await login("https://pay.blink.sv/api/other", SPOOFED)
+    expect(res._status).toBe(401)
+    expect(res._json.details).toMatch(/URL mismatch/)
+  })
+
+  it("SECURITY: rejects pay hosts when APP_ORIGIN is set", async () => {
+    env.APP_ORIGIN = "https://pos.example.org"
+    expect((await login(`https://pay.blink.sv${PATH}`, SPOOFED))._status).toBe(401)
+  })
+
   it("accepts a loopback origin under next dev only", async () => {
     const url = `http://localhost:3000${PATH}`
     expect((await login(url, { host: "localhost:3000" }))._status).toBe(401)

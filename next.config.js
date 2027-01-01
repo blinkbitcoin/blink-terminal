@@ -18,6 +18,17 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_GIT_COMMIT: gitCommit,
   },
+  async redirects() {
+    return [
+      // pay.blink.sv's signed-in history; once that host serves the terminal,
+      // old bookmarks land on the home page. Not permanent, so it can change.
+      {
+        source: "/:username((?!api/)[^/]+)/transaction",
+        destination: "/",
+        permanent: false,
+      },
+    ]
+  },
   async headers() {
     // Security headers applied to all routes
     const securityHeaders = [
