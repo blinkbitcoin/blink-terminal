@@ -10,6 +10,7 @@
  * - PWA install prompts (Android/iOS)
  * - Recent usernames list
  * - Auto-saves last username for PWA auto-redirect
+ * - Opens the till remembered by the old pay app (same origin on pay.blink.sv)
  */
 
 import Image from "next/image"
@@ -41,6 +42,15 @@ const STORAGE_KEYS = {
 
 const MAX_RECENT_USERNAMES = 5
 
+// The old pay app's keys; same origin once pay.blink.sv serves the terminal
+const PAY_STORAGE_KEYS = {
+  USERNAME: "username",
+  DISPLAY: "display",
+} as const
+
+const PAY_USERNAME_RE = /^[a-z0-9_]{3,50}$/i
+const PAY_DISPLAY_RE = /^[a-z]{3,4}$/i
+
 type ValidationStatus = "valid" | "invalid" | null
 
 export default function SetupPWAForm() {
@@ -70,6 +80,34 @@ export default function SetupPWAForm() {
   const toggleTheme = () => {
     setTheme(isDark ? THEMES.LIGHT : THEMES.DARK)
   }
+
+  // A home-screen till from the old pay app: open the merchant's till as pay
+  // did, unless the terminal already remembers a username. Pay's keys
+  // are left in place so the old app still works on rollback.
+  useEffect(() => {
+    try {
+      if (
+        localStorage.getItem(STORAGE_KEYS.LAST_USERNAME) ||
+        localStorage.getItem(STORAGE_KEYS.RECENT_USERNAMES)
+      ) {
+        return
+      }
+      const payUsername = localStorage.getItem(PAY_STORAGE_KEYS.USERNAME)?.toLowerCase()
+      if (!payUsername || !PAY_USERNAME_RE.test(payUsername)) return
+
+      localStorage.setItem(STORAGE_KEYS.LAST_USERNAME, payUsername)
+      localStorage.setItem(STORAGE_KEYS.RECENT_USERNAMES, JSON.stringify([payUsername]))
+
+      const payDisplay = localStorage.getItem(PAY_STORAGE_KEYS.DISPLAY)
+      const query =
+        payDisplay && PAY_DISPLAY_RE.test(payDisplay)
+          ? `?display=${payDisplay.toUpperCase()}`
+          : ""
+      router.replace(`/${payUsername}${query}`)
+    } catch (err: unknown) {
+      console.error("Failed to read the old pay till:", err)
+    }
+  }, [router])
 
   // Load recent usernames on mount
   useEffect(() => {
