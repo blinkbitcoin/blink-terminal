@@ -5,7 +5,11 @@
  * Called by wallets when paying to username@terminal.blinkbtc.com
  *
  * GET /api/lnurlp/[username]/callback?amount=<millisats>&comment=<optional>
- * Returns a Lightning invoice according to LUD-06
+ * Returns a Lightning invoice according to LUD-06, committing to the pay
+ * request's metadata by description hash, and a LUD-21 verify URL.
+ *
+ * Not rate limited per IP: custodial wallets call from a few server IPs, and
+ * core applies its own limits (blink-wip#3126).
  */
 
 import crypto from "crypto"
@@ -13,25 +17,61 @@ import crypto from "crypto"
 import type { NextApiRequest, NextApiResponse } from "next"
 
 import BlinkAPI from "../../../../lib/blink-api"
-import { withRateLimit, RATE_LIMIT_PUBLIC } from "../../../../lib/rate-limit"
+import {
+  BOLT11_MAX_MEMO_BYTES,
+  buildLnurlpMetadata,
+  isCommentWithinBolt11MemoLimit,
+  isCommentWithinLnurlLimit,
+  LNURL_COMMENT_MAX_CHARACTERS,
+  sanitizeComment,
+} from "../../../../lib/lnurlp"
+import { isValidBlinkUsername } from "../../../../lib/paycode-lnurl"
 
-async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     return res.status(405).json({ status: "ERROR", reason: "Method not allowed" })
   }
 
-  const { username, amount, comment } = req.query as {
+  const {
+    username,
+    amount,
+    comment: rawComment,
+  } = req.query as {
     username: string
     amount: string
-    comment?: string
+    comment?: string | string[]
   }
 
   if (!username) {
     return res.status(400).json({ status: "ERROR", reason: "Username is required" })
   }
 
+  if (!isValidBlinkUsername(username)) {
+    return res.status(400).json({ status: "ERROR", reason: "Invalid username format" })
+  }
+
   if (!amount) {
     return res.status(400).json({ status: "ERROR", reason: "Amount is required" })
+  }
+
+  if (Array.isArray(rawComment)) {
+    return res.status(400).json({ status: "ERROR", reason: "Invalid comment" })
+  }
+
+  if (rawComment && !isCommentWithinLnurlLimit(rawComment)) {
+    return res.status(400).json({
+      status: "ERROR",
+      reason: `Comment too long. Maximum ${LNURL_COMMENT_MAX_CHARACTERS} characters allowed.`,
+    })
+  }
+
+  const comment = sanitizeComment(rawComment)
+
+  if (comment && !isCommentWithinBolt11MemoLimit(comment)) {
+    return res.status(400).json({
+      status: "ERROR",
+      reason: `Comment exceeds BOLT11 memo limit (${BOLT11_MAX_MEMO_BYTES} UTF-8 bytes).`,
+    })
   }
 
   // Parse amount (in millisats)
@@ -80,29 +120,18 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     // Build metadata for description hash (LUD-06 requirement)
     const host = req.headers["x-forwarded-host"] || req.headers.host
-    const metadata = JSON.stringify([
-      ["text/plain", `Payment to ${username}`],
-      ["text/identifier", `${username}@${host}`],
-    ])
-
-    // Create description hash
-    const _descriptionHash = crypto.createHash("sha256").update(metadata).digest("hex")
-
-    // Create invoice with description hash
-    // Note: Blink's createInvoiceOnBehalfOfRecipient uses memo, not descriptionHash
-    // For proper LNURL compliance, we'd need the descriptionHash variant
-    // For now, we use regular memo
-    const invoiceMemo = comment
-      ? `Payment to ${username}: ${comment.substring(0, 200)}`
-      : `Payment to ${username}`
+    const metadata = buildLnurlpMetadata(username, String(host))
+    const descriptionHash = crypto.createHash("sha256").update(metadata).digest("hex")
 
     let invoice: { paymentRequest: string; paymentHash?: string } | undefined
     try {
       invoice = await BlinkAPI.createInvoiceOnBehalfOfRecipient(
         walletInfo.id,
         amountSats,
-        invoiceMemo,
+        comment ?? "", // the payer's comment only (no memo without one), as on pay
         15, // 15 minutes expiry
+        null,
+        descriptionHash,
       )
     } catch (invoiceError: unknown) {
       const invoiceMessage =
@@ -126,9 +155,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       paymentHash: invoice.paymentHash?.substring(0, 16) + "...",
     })
 
-    // Build verify URL (optional, for payment confirmation)
+    // LUD-21 verify URL, answered in JSON by ./verify/[paymentHash]
     const protocol = req.headers["x-forwarded-proto"] || "https"
-    const verifyUrl = `${protocol}://${host}/${username}?verify=${invoice.paymentHash}`
+    const verifyUrl = `${protocol}://${host}/api/lnurlp/${username}/verify/${invoice.paymentHash}`
 
     // Return LNURL-pay callback response (LUD-06)
     return res.status(200).json({
@@ -144,5 +173,3 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     })
   }
 }
-
-export default withRateLimit(handler, RATE_LIMIT_PUBLIC, "lnurlp/[username]/callback")

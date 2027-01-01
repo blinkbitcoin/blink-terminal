@@ -14,7 +14,11 @@
  *
  * Tier presets:
  *   - AUTH        10 req/min  (login, challenge, verify)
- *   - PUBLIC      30 req/min  (public-invoice, lnurlp, lnurl-proxy)
+ *   - PUBLIC      30 req/min  (public-invoice, paycode proxy, lnurl-proxy)
+ *
+ * The LNURL-pay routes (/api/lnurlp/*, /api/.well-known/lnurlp/*) are not
+ * wrapped: custodial wallets call them from a few server IPs, and core applies
+ * its own limits (blink-wip#3126).
  *   - WRITE       30 req/min  (create-invoice, pay-invoice, forward-*)
  *   - READ       120 req/min  (balance, wallets, transactions, exchange-rate)
  *

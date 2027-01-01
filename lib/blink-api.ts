@@ -59,6 +59,21 @@ interface InvoiceOnBehalfResponse {
   errors?: Array<{ message: string; [key: string]: unknown }>
 }
 
+/** Typed response for lnInvoicePaymentStatusByHash query */
+interface InvoicePaymentStatusResponse {
+  data?: {
+    lnInvoicePaymentStatusByHash?: InvoicePaymentStatus | null
+  }
+  errors?: Array<{ message: string; [key: string]: unknown }>
+}
+
+interface InvoicePaymentStatus {
+  status: "PENDING" | "PAID" | "EXPIRED"
+  paymentHash: string
+  paymentRequest: string
+  paymentPreimage?: string | null
+}
+
 interface ExchangeRate {
   satPriceInCurrency: number
   currency?: string
@@ -900,12 +915,14 @@ class BlinkAPI {
 
   // Create invoice on behalf of recipient with custom memo (unauthenticated call)
   // apiUrl: Optional API URL override (for environment switching)
+  // descriptionHash: Optional hex SHA-256 the invoice commits to (LUD-06 metadata hash)
   static async createInvoiceOnBehalfOfRecipient(
     recipientWalletId: string,
     amount: number,
     memo: string,
     expiresInMinutes: number = 15,
     apiUrl: string | null = null,
+    descriptionHash?: string,
   ): Promise<Invoice> {
     const mutation = `
       mutation LnInvoiceCreateOnBehalfOfRecipient($input: LnInvoiceCreateOnBehalfOfRecipientInput!) {
@@ -923,8 +940,9 @@ class BlinkAPI {
       input: {
         recipientWalletId,
         amount: amount.toString(),
-        memo,
+        ...(memo ? { memo } : {}),
         expiresIn: expiresInMinutes.toString(),
+        ...(descriptionHash ? { descriptionHash } : {}),
       },
     }
     const url: string = apiUrl || getApiUrlFromConfig()
@@ -951,6 +969,43 @@ class BlinkAPI {
       console.error("❌ Error creating invoice on behalf of recipient:", error)
       throw error
     }
+  }
+
+  // Get the payment status of any invoice by its hash (unauthenticated call)
+  // apiUrl: Optional API URL override (for environment switching)
+  static async getInvoicePaymentStatusByHash(
+    paymentHash: string,
+    apiUrl: string | null = null,
+  ): Promise<InvoicePaymentStatus | null> {
+    const query = `
+      query LnInvoicePaymentStatusByHash($input: LnInvoicePaymentStatusByHashInput!) {
+        lnInvoicePaymentStatusByHash(input: $input) {
+          status
+          paymentHash
+          paymentRequest
+          paymentPreimage
+        }
+      }
+    `
+
+    const variables = { input: { paymentHash } }
+    const url: string = apiUrl || getApiUrlFromConfig()
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+    })
+
+    const data: InvoicePaymentStatusResponse = await response.json()
+
+    if (data.errors) {
+      throw new Error(data.errors[0]?.message || "Error fetching invoice payment status")
+    }
+
+    return data.data?.lnInvoicePaymentStatusByHash ?? null
   }
 
   // Send tip by creating invoice on behalf of recipient and paying it
