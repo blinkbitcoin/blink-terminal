@@ -18,12 +18,19 @@ export const BOLT11_MAX_MEMO_BYTES = 639
 /**
  * The metadata string of the pay request. The callback hashes this exact
  * string into the invoice's description hash, so both must build it here.
+ *
+ * Without the identifier, Blink wallets can't read the pay request as a Blink
+ * user's address and turn it into an intraledger payment, which drops a fixed
+ * amount (the paycode routes, blink-wip#3127).
  */
-export function buildLnurlpMetadata(username: string, host: string): string {
-  return JSON.stringify([
-    ["text/plain", `Payment to ${username}`],
-    ["text/identifier", `${username}@${host}`],
-  ])
+export function buildLnurlpMetadata(
+  username: string,
+  host: string,
+  { includeIdentifier = true }: { includeIdentifier?: boolean } = {},
+): string {
+  const metadata = [["text/plain", `Payment to ${username}`]]
+  if (includeIdentifier) metadata.push(["text/identifier", `${username}@${host}`])
+  return JSON.stringify(metadata)
 }
 
 const isDisallowedCharacter = (codePoint: number): boolean => {
